@@ -298,7 +298,9 @@ pub fn editor(ui: &mut egui::Ui, e: &mut Value, known_cameras: &[(String, String
             ui.horizontal(|ui| {
                 let mut sec = e["autoSec"].as_f64().unwrap_or(8.0);
                 ui.label(wp_core::i18n::tr("넘김"));
-                if ui.add(egui::DragValue::new(&mut sec).range(2.0..=3600.0).suffix(wp_core::i18n::tr("초"))).changed() {
+                // 0 = 끔 (PDF · PowerPoint · 찬송가 그림 슬라이드쇼는 손으로 넘긴다). 예전 범위 2~3600 은 보이기만 해도 0 을 2 로 바꿔
+                // 그 순서가 2초마다 저절로 넘어갔다 (2026-11-29 실제 교회 자료 올리며 찾음). 코어는 2초 이상일 때만 넘긴다
+                if ui.add(egui::DragValue::new(&mut sec).range(0.0..=3600.0).suffix(wp_core::i18n::tr("초"))).on_hover_text(wp_core::i18n::tr("0 = 끔 · 2초 이상이면 저절로 넘김")).changed() {
                     e["autoSec"] = json!(sec);
                     changed = true;
                 }
@@ -450,5 +452,30 @@ mod small_slideshow_tests {
         assert!(!slideshow_left(&mut it, 0));
         assert!(!slideshow_left(&mut it, 3));
         assert_eq!(it["images"], json!(["a","c","b"]));
+    }
+}
+
+
+#[cfg(test)]
+mod slideshow_auto_tests {
+    use eframe::egui::{self, Pos2, RawInput, Rect, Vec2};
+    use serde_json::json;
+
+    /// 슬라이드쇼 편집칸을 보이기만 해도 autoSec 0(끔)이 2 로 바뀌어 2초마다 저절로 넘어가던 것 (2026-11-29)
+    #[test]
+    fn showing_editor_keeps_auto_off() {
+        let ctx = egui::Context::default();
+        let mut e = json!({ "type": "slideshow", "title": "PDF", "images": ["/a.png", "/b.png"], "body": "", "autoSec": 0, "autoLoop": false, "countdown": "" });
+        let mut changed = false;
+        for _ in 0..3 {
+            let mut out = ctx.run_pass(RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))), ..Default::default() }, |ctx| {
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| changed |= super::editor(ui, &mut e, &[]));
+                });
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(e["autoSec"], json!(0), "보이기만 해서는 바뀌지 않음");
+        assert!(!changed);
     }
 }
