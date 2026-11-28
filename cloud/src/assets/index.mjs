@@ -8,7 +8,7 @@ import { can, fail, json, mediaPath } from '../protocol.mjs';
 import { actorOf } from '../data/store.mjs';
 import {
   ASSET_LIMITS, CACHE_IMMUTABLE, FILE_CSP, disposition, displayName, fontCss, fontMeta, headerText, normSha,
-  parseRange, pathParts, r2Key, resolveType, validAssetId, validSha, validUploadId,
+  parseRange, pathParts, r2Key, uploadR2Key, resolveType, validAssetId, validSha, validUploadId,
 } from './routes.mjs';
 import { fontInfo } from './fonts.mjs';
 import { addA, countB, guard, quotaResponse, usage } from './usage.mjs';
@@ -246,9 +246,9 @@ async function start(request, env, s) {
   const q = await guard(env, s.church, size, parts + 2, limitsOf(s.tier?.tier || 'paid', env).fileBytes);
   if (!q.ok) return quotaResponse(json, q);
 
-  const key = r2Key(s.church, sha, name);
-  const mp = await bucketOf(env, s).createMultipartUpload(key, { httpMetadata: { contentType: t.type } });
   const id = rid(20), now = Date.now();
+  const key = uploadR2Key(s.church, sha, id, name); // 올리기마다 따로 — 남의 물건을 덮지 않는다 (N1)
+  const mp = await bucketOf(env, s).createMultipartUpload(key, { httpMetadata: { contentType: t.type } });
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO asset_uploads (church_id, id, r2_key, r2_upload, sha256, name, type, kind, size, part_size, parts, font_family, font_weight, font_style, created_at, created_by)
@@ -501,7 +501,8 @@ async function purge(request, env, s) {
   const cutoff = now - days * 86400_000;
   // 살아 있는 파일(지운 표시 없음 · 기다림 안에 지운 것)이 하나도 가리키지 않는 물건만
   const blobs = (await env.DB.prepare(
-    `SELECT b.sha256, b.r2_key AS r2Key, b.size, (SELECT group_concat(a.name, ' · ') FROM assets a WHERE a.church_id = ?1 AND a.sha256 = b.sha256) AS names
+    `SELECT b.sha256, b.r2_key AS r2Key, b.size, (SELECT group_concat(a.name, ' · ') FROM assets a WHERE a.church_id = ?1 AND a.sha256 = b.sha256) AS names,
+       (SELECT group_concat(DISTINCT a.r2_key) FROM assets a WHERE a.church_id = ?1 AND a.sha256 = b.sha256 AND a.r2_key != b.r2_key) AS rowKeys
      FROM asset_blobs b WHERE b.church_id = ?1 AND b.purged_at IS NULL
      AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.church_id = ?1 AND a.sha256 = b.sha256 AND a.purged_at IS NULL AND (a.deleted_at IS NULL OR a.deleted_at > ?2))
      LIMIT 500`,
@@ -518,7 +519,9 @@ async function purge(request, env, s) {
   if (dry) return json(report);
   const bucket = bucketOf(env, s);
   // R2 지우기 · 나눠 올리기 그만두기는 무료 작업이다
-  if (blobs.length) await bucket.delete(blobs.map(b => b.r2Key));
+  // 같은 sha256 이어도 나눠 올린 것은 줄마다 R2 열쇠가 따로다 (N1) → 그 줄들의 열쇠도 함께
+  const keys = [...new Set(blobs.flatMap(b => [b.r2Key, ...(b.rowKeys ? String(b.rowKeys).split(',') : [])]))];
+  for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
   for (const u of stale) await bucket.resumeMultipartUpload(u.r2Key, u.r2Upload).abort().catch(() => {});
   const stmts = [];
   for (const b of blobs) {
