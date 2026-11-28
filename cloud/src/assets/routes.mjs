@@ -97,6 +97,11 @@ export function safeKeyName(name) {
 
 /** churches/{교회}/assets/{sha256}/{안전한 파일 이름} (architecture.md 6절) */
 export const r2Key = (church, sha256, name) => `churches/${church}/assets/${sha256}/${safeKeyName(name)}`;
+/**
+ * 나눠 올리기 열쇠: 올리기마다 따로 `…/{sha256}/u-{uploadId}/{이름}` (점검 N1). R2 는 multipart 의 sha256 을 확인하지 못하므로,
+ * 같은 sha256 · 이름으로 남이 나눠 올려도 먼저 올린 물건(R2 객체)을 덮어쓰지 않게 열쇠를 겹치지 않게 둔다.
+ */
+export const uploadR2Key = (church, sha256, uploadId, name) => `churches/${church}/assets/${sha256}/u-${uploadId}/${safeKeyName(name)}`;
 
 export const validSha = s => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
 export const normSha = s => String(s || '').trim().toLowerCase();
