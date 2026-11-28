@@ -286,6 +286,33 @@ test('나눠 올리기 sha256 선점 (점검 14): 확인 안 된 것은 올린 �
   assert.equal((await req(`/api/v1/assets?sha256=${hash}`, { cookie: ownerA })).json.asset.id, up.json.id);
 });
 
+test('N1: 같은 sha256 · 같은 이름으로 남이 나눠 올려도 먼저 올린 영상의 내용은 그대로', { timeout: 60_000 }, async () => {
+  const size = 6000;
+  const good = bytes(size, 'good');
+  const hash = sha(good);
+  const evil = bytes(size, 'evil');
+  const br = { authorization: `Bearer ${cred('bridge').key}` };
+  const mp = async (who, body) => {
+    const auth = who.cookie ? { cookie: who.cookie, headers: W } : { headers: who.headers };
+    const s = await bin('/api/v1/assets/uploads', { method: 'POST', ...auth, headers: { ...(auth.headers || {}), 'content-type': 'video/mp4', 'x-asset-sha256': hash, 'x-asset-name': 'sermon.mp4', 'x-asset-size': String(size) } });
+    assert.equal(s.status, 201, s.buf.toString());
+    assert.equal(s.json.existed, false);
+    assert.equal((await bin(`/api/v1/assets/uploads/${s.json.uploadId}/parts/1`, { method: 'PUT', ...auth, body })).status, 200);
+    const d = await bin(`/api/v1/assets/uploads/${s.json.uploadId}/complete`, { method: 'POST', ...auth });
+    assert.equal(d.status, 201, d.buf.toString());
+    return d.json.id;
+  };
+  // 설치판(A)이 바른 내용을 나눠 올림
+  const a = await mp({ headers: br }, good);
+  // 같은 교회 편집 권한자(B)가 같은 sha256 · 이름 · 크기로 다른 내용을 나눠 올림
+  const b = await mp({ cookie: ownerA }, evil);
+  assert.notEqual(a, b);
+  const gotA = await bin(`/api/v1/assets/${a}`, { cookie: output });
+  assert.ok(gotA.buf.equals(good), 'A 의 자산은 A 가 올린 내용 그대로 (남의 나눠 올리기가 R2 객체를 덮어쓰지 않음)');
+  const gotB = await bin(`/api/v1/assets/${b}`, { cookie: output });
+  assert.ok(gotB.buf.equals(evil), 'B 의 것은 B 의 내용 (B 본인 것)');
+});
+
 test('지우기는 표시만 → 되살리기 → 정리 명령 뒤에야 R2 에서 사라짐 (410 · 설치판 중계로 돌려보내기)', async () => {
   const body = bytes(5000);
   const { json: up } = await upload(ownerB, body, { name: '지울 것.png' });
