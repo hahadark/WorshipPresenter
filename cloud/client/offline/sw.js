@@ -24,6 +24,9 @@ const FILE_BYTES = 15 * 1024 * 1024; // 하나 15 MB 넘는 것(큰 영상 등)�
 const NAV_WAIT = 4000; // 페이지를 인터넷에서 기다리는 시간 (담아 둔 것이 있을 때만 — 그 뒤 담아 둔 것)
 const PAGE_RE = /^\/(control\/|outputs\/(main|overlay|stage|out-[A-Za-z0-9_-]{1,40}))$/;
 const SHELL_SET = new Set(PRECACHE);
+// 점검 16번: 인터넷에서 받은 페이지의 판(머리글 x-wp-shell)이 이 서비스 워커의 판과 다르면 — 새 배포 뒤 '바꾸기' 를 누르기 전 —
+// 껍데기(스크립트)도 인터넷 먼저로 받아 새 HTML 과 옛 스크립트가 섞이지 않게 하고, 그 HTML 은 담지 않는다(오프라인 때는 담아 둔 옛 HTML + 옛 스크립트)
+let newer = false;
 // 처음 담을 때 같이 담는 페이지 (지금 로그인으로 — 나중에 오프라인으로 새로 고쳐도 뜨게)
 const FIRST_PAGES = ['/control/', '/outputs/main', '/outputs/overlay', '/outputs/stage'];
 
@@ -102,7 +105,7 @@ self.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.t === 'skipWaiting') self.skipWaiting();
   else if (m.t === 'version' && e.ports && e.ports[0]) e.ports[0].postMessage({ version: VERSION, files: PRECACHE.length, progress: PROGRESS });
-  else if (m.t === 'forget') e.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(FILES)]));
+  else if (m.t === 'forget') e.waitUntil(forget());
 });
 
 self.addEventListener('fetch', (e) => {
@@ -110,7 +113,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   // 나가기: 이 브라우저에 담아 둔 페이지 · 교회 파일을 지운다 (다음 사람이 오프라인에서 못 보게). 요청은 그대로 보낸다
-  if (req.method === 'POST' && url.pathname === '/auth/logout') { e.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(FILES)])); return; }
+  if (req.method === 'POST' && url.pathname === '/auth/logout') { e.waitUntil(forget()); return; }
   if (req.method !== 'GET') return;
   const path = url.pathname;
   if (req.mode === 'navigate' && PAGE_RE.test(path)) { e.respondWith(page(e, path)); return; }
@@ -120,6 +123,12 @@ self.addEventListener('fetch', (e) => {
     else e.respondWith(file(req));
   }
 });
+
+/** 나가기: 페이지 · 교회 파일 + 앱 껍데기도 지운다 (점검 1번 덧붙임 — 껍데기 캐시에 끼워 넣은 가짜 스크립트가 로그아웃 뒤에도 남던 것).
+ *  껍데기는 다음에 열 때 받는 대로 다시 담는다 (shell() — 한 번 열면 다시 오프라인으로 뜬다) */
+function forget() {
+  return Promise.all([caches.delete(PAGES), caches.delete(FILES), caches.delete(SHELL)]);
+}
 
 // 담을 때는 본문을 먼저 끝까지 받아(Blob) 두 응답을 따로 만든다 — res.clone() 으로 갈라 담으면, 한쪽(페이지)이 읽기를 그만둘 때
 // 다른 쪽(cache.put)이 끝나지 않고 멈춰 이 사이트의 캐시 일 전체(새 판 담기의 caches.open 포함)가 막히는 것을 봤다 (2026-11-28, 끊김 시험)
@@ -135,6 +144,8 @@ async function page(e, path) {
   const kept = await cache.match(path);
   const net = fetch(e.request).then(async (res) => {
     if (!okPage(res)) return res;
+    const v = res.headers.get('x-wp-shell');
+    if (v && v !== VERSION) { newer = true; self.registration.update().catch(() => {}); return res; }
     const [give, keep] = await settle(res);
     e.waitUntil(cache.put(path, keep).catch(() => {}));
     return give;
@@ -153,6 +164,7 @@ async function page(e, path) {
 /** 앱 껍데기: 이 판에 담아 둔 것 먼저 */
 async function shell(req, path) {
   const cache = await caches.open(SHELL);
+  if (newer) { try { const res = await fetch(req, { cache: 'no-cache' }); if (res.ok) return res; } catch (e) { /* 끊김 → 담아 둔 것 */ } }
   const hit = await cache.match(path, { ignoreSearch: true });
   if (hit) return hit;
   const res = await fetch(req);

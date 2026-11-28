@@ -4,6 +4,8 @@
 //   GET/POST /api/v1/members · PATCH/DELETE /api/v1/members/{id}   → 주인(manage)만
 //   POST /api/v1/me/password {current, next}           → 사람 계정 본인 비밀번호 바꾸기
 import * as auth from '../auth.mjs';
+import * as guard from '../guard.mjs';
+import { memberLimit } from '../tiers/index.mjs';
 import { HOME, PROTOCOL, SESSION_TTL, fail, json, validChurch } from '../protocol.mjs';
 import { readBody } from '../data/documents.mjs';
 import { accessConfigured, verifyAccessJwt } from './access.mjs';
@@ -17,19 +19,14 @@ const ipOf = request => request.headers.get('cf-connecting-ip') || 'local';
 const sameOrigin = (request, url) => { const o = request.headers.get('origin'); return !o || o === url.origin; };
 const BAD = '교회 이름이나 로그인 이름 · 비밀번호가 맞지 않습니다.';
 
-// ---------- 틀린 횟수 (1단계 auth_failures 표를 같이 쓴다, scope 앞머리로 나눔) ----------
-const LOCK_MAX = 15 * 60_000, WINDOW = 15 * 60_000;
-async function locked(env, church, scope, now) {
-  const r = await env.DB.prepare('SELECT locked_until AS u FROM auth_failures WHERE church_id = ?1 AND scope = ?2').bind(church, scope).first();
-  return !!r && r.u > now;
+// ---------- 틀린 횟수 (guard.mjs — 점검 5번: 메모리 막이 먼저 · 없는 교회엔 쓰지 않음) ----------
+async function locked(env, church, scope, now, ip = "-") {
+  if (guard.throttled('fail', ip, guard.MEM_LIMITS.failures, now, false)) return true;
+  return !!(await guard.lockedUntil(env, church, scope, now));
 }
-async function noteFailure(env, church, scope, now, step, lock) {
-  const r = await env.DB.prepare('SELECT count AS n, updated_at AS at FROM auth_failures WHERE church_id = ?1 AND scope = ?2').bind(church, scope).first();
-  const n = r && now - r.at < WINDOW ? r.n + 1 : 1;
-  const until = n % step === 0 ? now + Math.min(lock * 2 ** (n / step - 1), LOCK_MAX) : 0;
-  await env.DB.prepare(
-    'INSERT INTO auth_failures (church_id, scope, count, locked_until, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (church_id, scope) DO UPDATE SET count = ?3, locked_until = ?4, updated_at = ?5',
-  ).bind(church, scope, n, until, now).run();
+async function noteFailure(env, church, scope, now, step, lock, ip = "-") {
+  guard.throttled('fail', ip, guard.MEM_LIMITS.failures, now, true);
+  if (await guard.churchExists(env, church)) await guard.noteFailure(env, church, scope, now, { step, lock });
 }
 
 async function sessionCookies(env, request, church, m) {
@@ -66,7 +63,7 @@ async function passwordLogin(request, env, url) {
   if (!validChurch(church) || !validLogin(login) || !password || password.length > 200) return fail(401, BAD);
   const now = Date.now();
   const ipScope = `mip:${ipOf(request)}`, userScope = `mlogin:${login}`;
-  if ((await locked(env, church, ipScope, now)) || (await locked(env, church, userScope, now))) return fail(429, '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.');
+  if ((await locked(env, church, ipScope, now, ipOf(request))) || (await locked(env, church, userScope, now, ipOf(request)))) return fail(429, '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.');
   const subject = `pw:${login}`;
   const m = await env.DB.prepare(
     'SELECT m.* FROM members m JOIN churches h ON h.id = m.church_id WHERE m.church_id = ?1 AND m.subject = ?2 AND m.disabled_at IS NULL AND h.disabled_at IS NULL',
@@ -74,8 +71,8 @@ async function passwordLogin(request, env, url) {
   // 없는 이름이어도 같은 만큼 계산한다 (이름이 있는지 시간으로 알아내지 못하게)
   const ok = await checkPassword(env.AUTH_SECRET, church, subject, password, m?.secret_hash || 'p1$20000$AAAAAAAAAAAAAAAAAAAAAA$x');
   if (!m || !ok) {
-    await noteFailure(env, church, ipScope, now, 5, 30_000);
-    await noteFailure(env, church, userScope, now, 10, 60_000);
+    await noteFailure(env, church, ipScope, now, 5, 30_000, ipOf(request));
+    await noteFailure(env, church, userScope, now, 10, 60_000, ipOf(request));
     return fail(401, BAD);
   }
   const c = await easy.startSession(env, request, church, m, { remember: a.remember !== false, via: 'password' }, now);
@@ -133,7 +130,14 @@ async function create(request, env, s) {
     if (!validEmail(email)) return fail(400, '전자우편 주소가 올바르지 않습니다.');
     subject = `access:${email}`;
   } else return fail(400, 'login(비밀번호 계정) 또는 email(Cloudflare Access 계정)을 주세요.');
-  if ((await listMembers(env, s.church)).length >= MAX_MEMBERS) return fail(409, `사람 계정은 ${MAX_MEMBERS}개까지입니다.`);
+  // 사람 수 한도는 등급표(members: 무료 10 · 유료 50)에서 (점검 10번)
+  const max = await memberLimit(env, s.church, MAX_MEMBERS);
+  if ((await listMembers(env, s.church)).length >= max) return fail(409, `이 등급은 사람 계정을 ${max}개까지 둡니다.`, { code: 'tier_limit', limit: 'members' });
+  // 쉬운 로그인(교회 ID 없이)은 같은 이름을 LOGIN_NAME_MAX 교회까지만 본다 → 그보다 많이는 만들지 않는다 (점검 15번: 먼저 만든 계정들이 이름을 차지해 뒤 사람이 못 들어오던 것)
+  if (subject.startsWith('pw:')) {
+    const same = await env.DB.prepare('SELECT COUNT(*) AS n FROM members WHERE subject = ?1 AND disabled_at IS NULL AND church_id <> ?2').bind(subject, s.church).first();
+    if ((same?.n || 0) >= easy.LOGIN_NAME_MAX) return fail(409, '이 로그인 이름은 이미 여러 교회에서 쓰고 있습니다. 다른 이름(예: 이름.교회)을 써 주세요.', { code: 'login_taken' });
+  }
   const m = await createMember(env, s.church, { subject, role: a.role, label, secretHash });
   if (!m) return fail(409, '이미 있는 계정입니다.');
   // 처음 비밀번호는 지금 한 번만 보여 준다 (원문은 저장하지 않는다)

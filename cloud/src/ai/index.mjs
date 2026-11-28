@@ -69,6 +69,10 @@ async function save(request, env, s) {
   if (a.endpoint !== undefined) {
     const e = checkEndpoint(a.endpoint, env);
     if (!e.ok) return fail(400, e.error);
+    // 점검 13번: 주소의 호스트가 바뀌면 봉인한 키를 지운다 — 주인 아무나 주소만 자기 서버로 바꾸고 '써 보기' 로 교회 키를 받아 가던 것.
+    // 새 주소에는 키를 다시 넣어야 한다 (같은 요청에 key 를 같이 주면 그 키를 쓴다)
+    const host = x => { try { return new URL(x).host.toLowerCase(); } catch { return ''; } };
+    if (sealed && host(e.endpoint) !== host(endpoint) && a.key === undefined) { sealed = ''; hint = ''; }
     endpoint = e.endpoint;
   }
   if (a.model !== undefined) {

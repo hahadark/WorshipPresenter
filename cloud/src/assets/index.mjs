@@ -165,7 +165,7 @@ async function upload(request, env, s) {
   if (have) return existedReply(env, s, have);
 
   // 무료(드라이브)는 우리 R2 무료 범위를 쓰지 않으므로 안전장치를 보지 않는다 (드라이브가 가득 차면 drive_quota 507)
-  const q = bucketOf(env, s).drive ? { ok: true } : await guard(env, s.church, size, 1);
+  const q = bucketOf(env, s).drive ? { ok: true } : await guard(env, s.church, size, 1, limitsOf(s.tier?.tier || 'paid', env).fileBytes);
   if (!q.ok) return quotaResponse(json, q);
 
   let body = request.body, info = null;
@@ -227,7 +227,7 @@ async function start(request, env, s) {
   if (have) return existedReply(env, s, have);
   const open = await env.DB.prepare('SELECT COUNT(*) AS n FROM asset_uploads WHERE church_id = ?1').bind(s.church).first();
   if (open.n >= ASSET_LIMITS.uploadsOpen) return fail(429, '나눠 올리는 중인 파일이 너무 많습니다. 끝내거나 그만둔 뒤 다시 해 주세요.');
-  const q = await guard(env, s.church, size, parts + 2);
+  const q = await guard(env, s.church, size, parts + 2, limitsOf(s.tier?.tier || 'paid', env).fileBytes);
   if (!q.ok) return quotaResponse(json, q);
 
   const key = r2Key(s.church, sha, name);

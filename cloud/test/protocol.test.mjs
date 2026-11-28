@@ -79,12 +79,12 @@ test('로그인 쿠키: 서명 · 만료 · 고친 것 · 설치판 역할은 �
   assert.equal(await readToken(env, 'x'.repeat(700), 2000), null);
 });
 
-test('열쇠: 교회.열쇠 나누기 · PIN 6자리 · 긴 열쇠 · 해시는 역할마다 다름', async () => {
+test('열쇠: 교회.열쇠 나누기 · PIN 8자리(점검 6번) · 긴 열쇠 · 해시는 역할마다 다름', async () => {
   assert.deepEqual(splitKey('sample.AbC9'), { church: 'sample', secret: 'AbC9' });
   assert.equal(splitKey('Sample.x'), null);
   assert.equal(splitKey('.x'), null);
   assert.equal(splitKey('sample.'), null);
-  for (let i = 0; i < 50; i++) assert.match(newSecret('remote'), /^[1-9]\d{5}$/);
+  for (let i = 0; i < 50; i++) assert.match(newSecret('remote'), /^[1-9]\d{7}$/);
   assert.match(newSecret('output'), /^[A-HJ-NP-Za-km-z2-9]{32}$/);
   assert.notEqual(await credHash(env, 'sample', 'remote', '123456'), await credHash(env, 'sample', 'editor', '123456'));
   assert.notEqual(await credHash(env, 'a1', 'remote', '123456'), await credHash(env, 'b1', 'remote', '123456'));

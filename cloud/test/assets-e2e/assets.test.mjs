@@ -51,7 +51,7 @@ before(async () => {
   ownerB = await loginAs(OTHER, other.credentials.owner.secret);
   output = await login('output');
   // 리모컨 PIN 쿠키 (1단계 길로 로그인)
-  const r = await req(`/r/state?pin=${cred('remote').secret}&c=${CHURCH}`, { ip: newIp() });
+  const r = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${cred('remote').secret}` }, ip: newIp() });
   remote = cookieOf(r.headers);
   assert.ok(remote.includes('wp_session'), r.text);
 }, { timeout: 120_000 });
@@ -382,8 +382,7 @@ test('사용량 · 무료 범위 안전장치: 넘으면 507 quota, 받기는 �
   assert.ok(u.json.church.assets > 0);
   assert.ok(u.json.church.classA > 0);
   assert.ok(u.json.church.classB > 0, '받기 수 (모아 두었다 더함)');
-  assert.equal(u.json.free.storage.limit, 10e9);
-  assert.equal(u.json.free.storage.stopAt, 8e9);
+  assert.equal(u.json.free.storage, undefined, '점검 18번: 교회 주인에게는 계정 전체 숫자를 보이지 않는다');
   assert.equal(u.json.free.uploadsBlocked, false);
   // 교회 한도를 지금 쓴 만큼으로 줄이면 올리기가 507
   const { json: before } = await req('/api/v1/assets/usage', { cookie: ownerB });

@@ -187,6 +187,14 @@
     if (method === 'GET' && u.pathname === '/r/state') {
       if (remote.link && remote.link.isOpen() && remote.state) return Promise.resolve(remoteAnswer());
       // 아직 실시간 상태가 없으면 서버에 묻는다 (PIN 로그인도 이 길로 된다). 되면 실시간 연결을 연다
+      // PIN 은 주소(?pin=)에서 빼 머리글(X-PIN)로 — 주소는 방문 · 프록시 기록에 남는다 (점검 20번)
+      var pinq = u.searchParams.get('pin');
+      if (pinq !== null) {
+        u.searchParams.delete('pin');
+        var ph = new Headers(init.headers || undefined);
+        if (pinq && pinq !== 'cloud') ph.set('X-PIN', pinq);
+        return nativeFetch(u.pathname + u.search, Object.assign({}, init, { headers: ph })).then(function (res) { if (res.ok) remoteStart(); return res; });
+      }
       return nativeFetch(input, init).then(function (res) { if (res.ok) remoteStart(); return res; });
     }
     if (method !== 'GET' && method !== 'HEAD') {

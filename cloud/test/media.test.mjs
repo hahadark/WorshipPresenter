@@ -31,8 +31,11 @@ test('휴대폰 링크: 서명 · 하루 만료 · 고치면 안 됨 · 다른 �
   const now = 1_800_000_000_000;
   const { token, expiresAt } = await makePhoneLink(SECRET, 'sample', '강단 휴대폰', now);
   assert.equal(expiresAt, now + PHONE.linkTtlMs);
+  assert.equal(PHONE.linkTtlMs, 12 * 3600_000, "점검 8번: 기본 12시간");
   assert.match(token, /^ph1\.[\w-]+\.[\w-]+$/);
-  assert.deepEqual(await readPhoneLink(SECRET, token, now + 1000), { church: 'sample', exp: expiresAt, name: '강단 휴대폰' });
+  const got = await readPhoneLink(SECRET, token, now + 1000);
+  assert.deepEqual({ ...got, id: undefined }, { church: "sample", exp: expiresAt, name: "강단 휴대폰", id: undefined });
+  assert.ok(/^[A-Za-z0-9_-]{12}$/.test(got.id), "링크 번호 (서버에 적어 두고 끊기)");
   assert.equal(await readPhoneLink(SECRET, token, expiresAt + 1), null, '하루 지나면');
   assert.equal(await readPhoneLink('y'.repeat(40), token, now), null);
   const [v, body, sig] = token.split('.');

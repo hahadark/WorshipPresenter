@@ -12,11 +12,14 @@ export const STORE = { demo: 'demo', free: 'drive', paid: 'd1' };
  * 한도표. null = 제한 없음(그 기능의 기술 한도만).
  * - documents: 살아 있는 문서 수 (큐시트 · 찬양 · 템플릿 · 설정 …)
  * - bibleVersions: 넣을 수 있는 번역본 수
- * - fileBytes: 파일(그림 · 영상 · 글꼴 · PDF) 전체 바이트 — 무료는 사용자 드라이브 용량이 한도(null)
+ * - fileBytes: 파일(그림 · 영상 · 글꼴 · PDF) 전체 바이트 — 무료는 사용자 드라이브 용량이 한도(null).
+ *   유료 2,000 MiB = R2 계정 무료 몫(10 GB)의 1/5 — 한 교회가 계정 전체를 채우지 못하게 (점검 2026-11-28 10번, 안)
+ * - docBytes: 문서(D1) 전체 바이트 — D1 무료 5 GB 를 한 교회가 채우지 못하게 (점검 10번, 안). 무료는 드라이브(null)
  * - fileMax: 파일 하나 · multipart: 나눠 올리기(90 MiB 넘는 영상)
  * - outputs: 동시에 붙는 화면(출력 · 무대 · OBS) 수 · remotes: 리모컨 PIN 수 · credentials: 기기 열쇠 전체 · members: 사람 계정
  * - ai: false | 'own-key'(교회 키로 대신 부르기만) | 'all'(+ 클라우드 음성 인식 — 우리 계정 무료 할당을 씀)
- * - requestsPerDay: Worker 요청(페이지 · API · 파일, 정적 파일과 실시간 메시지는 빼고). 어림 — Worker 마다 모았다가 더한다
+ * - requestsPerDay: Worker 요청(페이지 · API · 파일, 정적 파일과 실시간 메시지는 빼고). 어림 — Worker 마다 모았다가 더한다.
+ *   Workers 무료 플랜 계정 전체 하루 10만의 몇 분의 일로 (점검 5번: 한 교회가 계정 전체를 다 쓰지 못하게, 안)
  * - mutations: 동기화 한 번에 올리는 수 (드라이브는 하나마다 구글을 한 번 부르므로 Workers 무료 50 하위 요청 안에서)
  * - pullPayloads: 동기화 받기 한 쪽에 본문을 싣는 수 (드라이브에서 하나씩 읽음)
  * - sessionHours: 로그인 유지 (데모만 짧게) · resetHours: 데모를 처음 모습으로 되돌리는 간격
@@ -24,21 +27,21 @@ export const STORE = { demo: 'demo', free: 'drive', paid: 'd1' };
  */
 export const TIER_LIMITS = {
   demo: {
-    documents: 300, bibleVersions: 0, fileBytes: 0, fileMax: 0, multipart: false,
+    documents: 300, docBytes: 20 * MiB, bibleVersions: 0, fileBytes: 0, fileMax: 0, multipart: false,
     outputs: 3, remotes: 0, credentials: 0, members: 0, ai: false,
-    requestsPerDay: 20_000, mutations: 20, pullPayloads: 500,
+    requestsPerDay: 10_000, mutations: 20, pullPayloads: 500,
     sessionHours: 2, resetHours: 24, perIpPerMinute: 120, entriesPerIpPerHour: 20,
   },
   free: {
-    documents: 2_000, bibleVersions: 3, fileBytes: null, fileMax: 90 * MiB, multipart: false,
+    documents: 2_000, docBytes: null, bibleVersions: 3, fileBytes: null, fileMax: 90 * MiB, multipart: false,
     outputs: 4, remotes: 2, credentials: 20, members: 10, ai: 'own-key',
-    requestsPerDay: 20_000, mutations: 20, pullPayloads: 40,
+    requestsPerDay: 10_000, mutations: 20, pullPayloads: 40,
     sessionHours: null, resetHours: null, perIpPerMinute: null, entriesPerIpPerHour: null,
   },
   paid: {
-    documents: 20_000, bibleVersions: 10, fileBytes: 20_000 * MiB, fileMax: null, multipart: true,
+    documents: 20_000, docBytes: 500 * MiB, bibleVersions: 10, fileBytes: 2_000 * MiB, fileMax: null, multipart: true,
     outputs: 20, remotes: 10, credentials: 50, members: 50, ai: 'all',
-    requestsPerDay: 200_000, mutations: 20, pullPayloads: 500,
+    requestsPerDay: 30_000, mutations: 20, pullPayloads: 500,
     sessionHours: null, resetHours: null, perIpPerMinute: null, entriesPerIpPerHour: null,
   },
 };

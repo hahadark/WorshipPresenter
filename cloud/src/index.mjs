@@ -2,6 +2,7 @@
 // 정적 파일(/shared · /outputs/*.js · /cloud/* …)은 Cloudflare 가 Worker 를 거치지 않고 바로 보낸다 (공개된 GPL 코드, 요청 수에 안 들어감).
 // 여기로 오는 것은 페이지(HTML) · 실시간 · API · 설치판 파일뿐이고, 모두 로그인을 본다.
 import * as auth from './auth.mjs';
+import * as guard from './guard.mjs';
 import { PROTOCOL, SESSION_TTL, can, fail, homeOf, json, route, validChurch } from './protocol.mjs';
 import { page } from './pages.mjs';
 import * as data from './data/index.mjs';
@@ -65,6 +66,12 @@ async function handle(request, env) {
   const path = url.pathname;
   const method = request.method;
 
+  // 점검 5번: 로그인 없는 요청(쿠키 · 열쇠 없음)은 주소마다 1분에 MEM_LIMITS.anon 번까지 (isolate 메모리 — D1 을 쓰지 않음).
+  // Worker 요청 수 자체를 막는 것은 유료 플랜이나 사용자 도메인의 속도 제한 규칙 몫 (docs/web/security.md)
+  if (!(request.headers.get('cookie') || '').includes(`${auth.COOKIE}=`) && !request.headers.get('authorization')) {
+    const lim = Number(env.ANON_PER_MINUTE) > 0 ? Number(env.ANON_PER_MINUTE) : guard.MEM_LIMITS.anon;
+    if (guard.throttled('anon', ipOf(request), lim)) return fail(429, '요청이 너무 많습니다. 잠시 뒤에 다시 해 보세요.');
+  }
   if (path === '/health') return json({ ok: true, protocol: PROTOCOL, configured: auth.configured(env) });
   if (path === '/login' && method === 'GET') return page('login', { v: PROTOCOL, demo: demo.demoEnabled(env) });
   if (path === '/auth/login' && method === 'POST') return login(request, env, url);
@@ -120,8 +127,9 @@ async function handle(request, env) {
     if (r.kind === 'page' && r.cap === 'view' && url.searchParams.has('key')) {
       const k = auth.splitKey(url.searchParams.get('key'));
       if (k) ({ church, secret } = k), (roles = ['output']);
-    } else if (path === '/r/state' && realPin(url.searchParams.get('pin'))) {
-      church = hinted; secret = realPin(url.searchParams.get('pin')); roles = ['remote'];
+    } else if (path === '/r/state' && realPin(request.headers.get('x-pin'))) {
+      // 점검 20번: 리모컨 PIN 은 머리글(X-PIN)로만 — 주소(?pin=)는 방문 · 프록시 기록에 남고, 다른 사이트의 <img> 로도 로그인되었다 (어댑터가 바꿔 보냄)
+      church = hinted; secret = realPin(request.headers.get('x-pin')); roles = ['remote'];
     } else if (path.startsWith('/e/') && realPin(request.headers.get('x-pin'))) {
       church = hinted; secret = realPin(request.headers.get('x-pin')); roles = ['editor'];
     }
@@ -172,7 +180,7 @@ async function handle(request, env) {
     s = { ...s, tier: t, limits: tiers.roomLimits(t.tier, env) };
   }
   let res;
-  if (r.kind === 'page') res = page(r.page, { v: PROTOCOL, church: s.church, role: s.role, authed: true, page: r.page });
+  if (r.kind === 'page') res = await withShell(env, page(r.page, { v: PROTOCOL, church: s.church, role: s.role, authed: true, page: r.page }));
   else if (r.kind === 'api') res = await api(request, env, url, s);
   else if (r.kind === 'data') res = await data.handle(request, env, url, s, r);
   else if (r.kind === 'identity') res = await identity.handle(request, env, url, s, r);
@@ -183,6 +191,22 @@ async function handle(request, env) {
   else if (r.kind === 'tiers') res = await tiers.handle(request, env, url, s, r);
   else res = await toRoom(env, request, s);
   return withCookies(res, [...(fresh?.headers || []), ...(renewed || [])]);
+}
+
+/**
+ * 점검 16번: 오프라인 페이지에 이 배포의 앱 껍데기 판(public/sw-version.json)을 머리글 x-wp-shell 로 붙인다.
+ * 서비스 워커가 자기 판과 다르면(새 배포 뒤 '바꾸기' 전) 껍데기 스크립트도 인터넷에서 받아 새 HTML 과 옛 스크립트가 섞이지 않게 한다 (sw.js)
+ */
+let shellVersion = null;
+async function withShell(env, res) {
+  if (shellVersion === null) {
+    shellVersion = '';
+    try { const r = env.ASSETS && (await env.ASSETS.fetch(new Request('https://assets.local/sw-version.json'))); if (r && r.ok) shellVersion = String((await r.json()).version || ''); } catch { /* 정적 파일 없음 (시험) */ }
+  }
+  if (!shellVersion || !(res instanceof Response)) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('x-wp-shell', shellVersion);
+  return out;
 }
 
 // ---------- 로그인 ----------

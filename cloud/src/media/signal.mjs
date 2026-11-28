@@ -27,7 +27,7 @@ export function roomFetch(room, request, url, who) {
     if (room.ctx.getWebSockets('phone').length >= PHONE.maxPhones) return fail(429, `휴대폰은 ${PHONE.maxPhones}대까지 붙일 수 있습니다.`);
     const [client, server] = Object.values(new WebSocketPair());
     room.ctx.acceptWebSocket(server, ['phone']);
-    server.serializeAttachment({ role: 'phone', id: '', name: who.name || '', since: Date.now(), exp: who.exp || 0 });
+    server.serializeAttachment({ role: 'phone', id: '', name: who.name || '', since: Date.now(), exp: who.exp || 0, cred: who.cred || '' });
     send(server, { t: 'ready', v: 1, helloMs: PHONE.helloMs });
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -42,9 +42,17 @@ export function fromPhone(room, ws, a, message) {
   try { m = JSON.parse(message); } catch { return ws.close(4008, 'json'); }
   if (m.t === 'hello') {
     if (!okId(m.id)) return;
-    // 같은 휴대폰(id)이 다시 붙으면 앞의 연결을 닫는다
-    for (const p of phones(room)) if (p.ws !== ws && p.a.id === m.id) try { p.ws.close(4001, 'replaced'); } catch { /* 이미 닫힘 */ }
     const name = String(m.name || '').replace(/[\u0000-\u001f]/g, '').slice(0, 40);
+    // 점검 8번: 같은 id 를 다른 링크로 가로채지 못하게 — 같은 휴대폰(id)이 같은 링크로 다시 붙을 때만 앞 연결을 닫는다.
+    // 다른 링크면 새로 온 쪽을 닫는다. 이름(출력 화면이 이름으로도 맞춤)도 다른 링크의 휴대폰이 이미 쓰고 있으면 받지 않는다
+    for (const p of phones(room)) {
+      if (p.ws === ws) continue;
+      const sameLink = !!a.cred && p.a.cred === a.cred;
+      if (p.a.id === m.id) {
+        if (!sameLink) return ws.close(4009, 'id taken');
+        try { p.ws.close(4001, 'replaced'); } catch { /* 이미 닫힘 */ }
+      } else if (!sameLink && normLabel(p.a.name) && normLabel(p.a.name) === normLabel(name || a.name)) return ws.close(4009, 'name taken');
+    }
     const next = { ...a, id: m.id, name: name || a.name || '', size: String(m.size || '').slice(0, 20), viewers: Number(m.viewers) || 0 };
     if (JSON.stringify(next) !== JSON.stringify(a)) { ws.serializeAttachment(next); room.presenceSoon?.(); }
   } else if (m.t === 'answer') {

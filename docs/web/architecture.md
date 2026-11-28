@@ -32,7 +32,7 @@
 **역할** (`protocol.mjs ROLES`): `owner` 주인 · `bridge` 설치판 연결 · `output` 출력 화면 · OBS · `remote` 휴대폰 리모컨 · `editor` 웹 편집기.
 **할 수 있는 일** (`can`): owner = 모두(view · remote · editor · manage · source), bridge = source, output = view, remote = remote, editor = editor.
 
-- **기기 열쇠** (D1 `credentials`): 주인이 `/owner` 에서 기기마다 만든다. 출력 · 설치판 · 주인은 긴 무작위 열쇠(32자, 약 185비트), 리모컨 · 편집기는 사람이 치는 PIN 6자리. **원문은 저장하지 않고** `HMAC-SHA256(AUTH_SECRET, "cred:교회:역할:열쇠")` 만 둔다. 만들 때 한 번만 보여 준다. 지우면 그 열쇠로 붙은 연결을 바로 끊는다(닫는 코드 4003).
+- **기기 열쇠** (D1 `credentials`): 주인이 `/owner` 에서 기기마다 만든다. 출력 · 설치판 · 주인은 긴 무작위 열쇠(32자, 약 185비트), 리모컨 · 편집기는 사람이 치는 PIN 8자리(점검 2026-11-28 6번 — 예전 6자리도 그대로 됨). **원문은 저장하지 않고** `HMAC-SHA256(AUTH_SECRET, "cred:교회:역할:열쇠")` 만 둔다. 만들 때 한 번만 보여 준다. 지우면 그 열쇠로 붙은 연결을 바로 끊는다(닫는 코드 4003).
 - **쿠키** `wp_session` = `v1.<{c 교회, r 역할, k 열쇠 id, e 만료}>.<HMAC>`, HttpOnly · SameSite=Lax · https 면 Secure. 요청마다 열쇠가 살아 있는지 D1 로 본다(Worker 인스턴스마다 30초 기억). 유지 시간: owner 30일 · output 400일(OBS 에 넣어 둠) · remote/editor 12시간. `wp_church` 쿠키는 교회 ID 만(PIN 칸이 어느 교회인지 알게).
 - **로그인 길**: `/login`(교회 ID + 열쇠/PIN) · 출력 주소 `?key=교회.열쇠`(쿠키로 바꾸고 302 로 열쇠를 주소에서 지움 — OBS 가 쿠키를 잃어도 같은 주소로 다시 로그인) · 리모컨 페이지의 PIN 칸(`/r/state?pin=…&c=교회`) · 편집기 PIN 칸(`X-PIN`). 설치판은 `Authorization: Bearer 교회.열쇠` 로 `/bridge` 에만.
 - **틀린 횟수**: 기기 주소(`cf-connecting-ip`)별 5번마다 잠금(30초부터 두 배씩, 최대 15분), 교회 전체 30번이면 15분. D1 `auth_failures`.

@@ -82,6 +82,10 @@ test('설치판 → 여러 화면 동시 중계 · 새로 붙은 화면은 지�
   assert.ok(seen.list.every(x => ['main', 'stage'].includes(x.client)));
   // 출력 화면의 수신 확인 · 영상 알림은 실시간 연결로
   views[0].send({ t: 'ack', version: 2, width: 1920, height: 1080, visible: true });
+  // 영상 끝남은 지금 송출 중인 영상(열쇠 · 재생 위치가 끝 가까이)일 때만 넘긴다 (점검 17번 — test/review-e2e)
+  const T = Date.now();
+  bridge.send({ t: 'render', client: 'main', data: { ...render(3), video: { key: 'k', playing: true, offset: 5, at: T, now: T } } });
+  for (const v of views) await v.next('render');
   views[0].send({ t: 'cmd', cmd: 'videoEnded', args: { key: 'k', duration: 3 } });
   const cmd = await bridge.next('cmd');
   assert.deepEqual([cmd.cmd, cmd.args.key, cmd.args.duration], ['videoEnded', 'k', 3]);
@@ -135,10 +139,10 @@ test('리모컨 PIN 로그인 · 상태는 실시간으로 받아 둔 것 · 조
   assert.match(shell.text, /<script src="\/remote\.js"><\/script>/);
   // 틀린 PIN
   const ip = newIp();
-  const wrong = await req(`/r/state?pin=000000&c=${CHURCH}`, { ip });
+  const wrong = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': '000000' }, ip });
   assert.equal(wrong.status, 401);
   // 맞는 PIN → 상태 + 쿠키
-  const ok = await req(`/r/state?pin=${cred('remote').secret}&c=${CHURCH}`, { ip });
+  const ok = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${cred('remote').secret}` }, ip });
   assert.equal(ok.status, 200);
   assert.equal(ok.json.ok, true);
   assert.equal(ok.json.live.title, '요 3:16');
@@ -237,7 +241,7 @@ test('다른 역할 쿠키가 있는 브라우저에서도 PIN · 열쇠로 다�
   await sleep(100);
   const out = await login('output');
   assert.equal((await req('/remote', { cookie: out })).status, 403, '열쇠 없이는 권한 없음');
-  const r = await req(`/r/state?pin=${cred('remote').secret}&c=${CHURCH}`, { cookie: out, ip: newIp() });
+  const r = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${cred('remote').secret}` }, cookie: out, ip: newIp() });
   assert.equal(r.status, 200);
   const rc = cookieOf(r.headers);
   assert.equal((await req('/remote', { cookie: rc })).status, 200);
@@ -255,8 +259,8 @@ test('여러 번 틀리면 잠시 막는다 (기기 주소별 5번)', async () =
 });
 
 test('틀린 PIN 을 많이 보내도 설치판 연결 · 출력 열쇠 로그인은 막히지 않는다', async () => {
-  for (let i = 0; i < 32; i++) await req(`/r/state?pin=${String(100000 + i)}&c=${CHURCH}`, { ip: newIp() });
-  const pin = await req(`/r/state?pin=${cred('remote').secret}&c=${CHURCH}`, { ip: newIp() });
+  for (let i = 0; i < 32; i++) await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${String(100000 + i)}` }, ip: newIp() });
+  const pin = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${cred('remote').secret}` }, ip: newIp() });
   assert.equal(pin.status, 429, 'PIN 은 교회 전체로 잠김');
   const bridge = await fakeBridge();
   assert.equal(bridge.ready.v, 1, '설치판은 그대로 붙음');

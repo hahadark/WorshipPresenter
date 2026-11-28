@@ -32,7 +32,8 @@
     };
     ws.onclose = function (e) {
       open = false;
-      if (e.code === 4003 || e.code === 4001) { closedFor = e.code === 4003 ? 'key' : 'replaced'; return; } // 링크가 끝남 · 다른 탭이 이 휴대폰으로 붙음
+      if (e.code === 4003 || e.code === 4001) { closedFor = e.code === 4003 ? 'key' : 'replaced'; return; } // 링크가 끝남(또는 주인이 끊음) · 다른 탭이 이 휴대폰으로 붙음
+      if (e.code === 4009) { closedFor = 'key'; return; } // 다른 링크의 휴대폰이 같은 이름 · id 를 쓰고 있음 (점검 8번) — 이름을 바꿔 새 링크로
       setTimeout(connect, delay + Math.random() * 500);
       delay = Math.min(delay * 2, 15000);
     };

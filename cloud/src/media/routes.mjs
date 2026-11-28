@@ -9,8 +9,9 @@
 //   GET  /cameras                  이 PC 의 카메라를 교회 카메라 이름에 맞추는 화면 (view)
 
 export const PHONE = {
-  /** 휴대폰 링크 유효 시간 (예배 하루) */
-  linkTtlMs: 24 * 3600_000,
+  /** 휴대폰 링크 유효 시간 (점검 8번: 24 → 12시간. 만들 때 hours 1~24 로 바꿀 수 있다) */
+  linkTtlMs: 12 * 3600_000,
+  linkMaxMs: 24 * 3600_000,
   /** 한 교회에 붙을 수 있는 휴대폰 */
   maxPhones: 8,
   /** 휴대폰이 상태를 알리는 간격 (클라우드에서는 0.7초 폴링 대신 — 요청 수) */
@@ -27,6 +28,9 @@ export function mediaRoute(method, path) {
   if (get && path === '/rtc/phones') return { kind: 'room', cap: 'view' };
   if (get && (path === '/cameras' || path === '/cameras/')) return { kind: 'page', cap: 'view', page: 'cameras' };
   if (method === 'POST' && path === '/api/v1/media/phone-link') return { kind: 'media-api', cap: 'write', op: 'link' };
+  // 점검 8번: 만든 링크 목록 · 끊기 (주인)
+  if (get && path === '/api/v1/media/phone-links') return { kind: 'media-api', cap: 'manage', op: 'links' };
+  if (method === 'DELETE' && /^\/api\/v1\/media\/phone-links\/[A-Za-z0-9_-]{6,24}$/.test(path)) return { kind: 'media-api', cap: 'manage', op: 'revokeLink' };
   return null;
 }
 
@@ -48,10 +52,11 @@ function same(a, b) {
 }
 
 /** 휴대폰 링크: 'ph1.<{c 교회, e 만료, n 무작위, l 이름}>.<HMAC>' — 휴대폰에 로그인 열쇠를 주지 않는다 */
-export async function makePhoneLink(secret, church, name = '', now = Date.now()) {
+export async function makePhoneLink(secret, church, name = '', now = Date.now(), ttlMs = PHONE.linkTtlMs) {
   const n = b64u(crypto.getRandomValues(new Uint8Array(9)));
-  const body = b64u(enc.encode(JSON.stringify({ c: church, e: now + PHONE.linkTtlMs, n, l: String(name).slice(0, 40) })));
-  return { token: `ph1.${body}.${await mac(secret, body)}`, expiresAt: now + PHONE.linkTtlMs };
+  const ttl = Math.min(Math.max(Number(ttlMs) || PHONE.linkTtlMs, 60_000), PHONE.linkMaxMs);
+  const body = b64u(enc.encode(JSON.stringify({ c: church, e: now + ttl, n, l: String(name).slice(0, 40) })));
+  return { token: `ph1.${body}.${await mac(secret, body)}`, expiresAt: now + ttl, id: n };
 }
 export async function readPhoneLink(secret, token, now = Date.now()) {
   if (typeof token !== 'string' || token.length > 400 || typeof secret !== 'string' || secret.length < 32) return null;
@@ -61,7 +66,7 @@ export async function readPhoneLink(secret, token, now = Date.now()) {
   try {
     const p = JSON.parse(new TextDecoder().decode(unb64u(body)));
     if (typeof p.c !== 'string' || !(p.e > now)) return null;
-    return { church: p.c, exp: p.e, name: String(p.l || '') };
+    return { church: p.c, exp: p.e, name: String(p.l || ''), ...(typeof p.n === 'string' ? { id: p.n } : {}) };
   } catch {
     return null;
   }

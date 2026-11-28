@@ -50,8 +50,10 @@ export async function guardRow(env, church, now = Date.now()) {
 }
 
 /** 올려도 되나 → { ok } | { ok:false, reason, row } */
-export async function guard(env, church, addBytes, addOps) {
+export async function guard(env, church, addBytes, addOps, tierBytes = null) {
   const row = await guardRow(env, church);
+  // 점검 10번: 등급표의 fileBytes(교회 전체 파일 바이트)도 교회 한도로 — 손으로 넣는 asset_limits 와 작은 쪽
+  if (tierBytes) row.churchLimit = row.churchLimit ? Math.min(row.churchLimit, tierBytes) : tierBytes;
   const d = quotaDecision({ ...row, addBytes, addA: addOps }, freeLimits(env));
   return { ...d, row };
 }
@@ -66,8 +68,11 @@ export function quotaResponse(json, d) {
   return json({ ok: false, error: 'quota', reason: d.reason, message: REASON[d.reason] }, 507);
 }
 
-/** GET /api/v1/assets/usage — 교회 사용량. 주인(manage)에게는 계정 전체 무료 범위도 */
-export async function usage(env, s, canManage, json) {
+/**
+ * GET /api/v1/assets/usage — 교회 사용량. 주인(manage)에게는 '올리기가 멈췄나 · 까닭' 만.
+ * 계정 전체 저장량 · 작업 수(서비스 전체 숫자)는 서비스 관리자만 (점검 18번 — 무료로 가입한 주인도 보던 것) → admin=true
+ */
+export async function usage(env, s, canManage, json, admin = false) {
   await flushB(env);
   const month = monthOf();
   const c = await env.DB.prepare(
@@ -90,14 +95,14 @@ export async function usage(env, s, canManage, json) {
     const g = await guardRow(env, s.church);
     const d = quotaDecision({ ...g, addBytes: 0, addA: 1 }, L);
     const part = (used, limit) => ({ used, limit, stopAt: Math.floor(limit * L.ratio), ratio: Math.round((used / limit) * 10000) / 10000 });
-    out.free = {
+    out.free = admin ? {
       storage: part(g.storedBytes + g.reservedBytes, L.bytes),
       classA: part(g.classA, L.classA),
       // 받기(B)는 넘어도 막지 않는다 (예배 중 화면이 멈추면 안 됨) — 80% 를 넘으면 warn 만
       classB: { ...part(g.classB, L.classB), warn: g.classB >= L.classB * L.ratio },
       uploadsBlocked: !d.ok && d.reason !== 'church',
       reason: d.ok ? null : d.reason,
-    };
+    } : { uploadsBlocked: !d.ok && d.reason !== 'church', reason: d.ok ? null : d.reason };
   }
   return json(out);
 }

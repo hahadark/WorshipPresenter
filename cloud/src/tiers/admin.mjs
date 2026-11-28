@@ -17,6 +17,12 @@ export async function handle(request, env, url) {
   const path = url.pathname;
   const method = request.method;
   if (path === '/api/v1/admin/demo/reset' && method === 'POST') return adminReset(env);
+  // 계정 전체 R2 무료 범위 (점검 18번: 교회 주인 화면에서 뺀 숫자)
+  if (path === '/api/v1/admin/usage' && method === 'GET') {
+    const { usage } = await import('../assets/usage.mjs');
+    const { json } = await import('../protocol.mjs');
+    return usage(env, { church: url.searchParams.get('church') || '-' }, true, json, true);
+  }
   const m = /^\/api\/v1\/admin\/churches\/([a-z0-9-]{2,40})(\/move(?:\/(step|cancel|cleanup))?)?$/.exec(path);
   if (!m || !validChurch(m[1])) return fail(404, '없는 주소입니다.');
   const id = m[1];

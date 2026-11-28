@@ -553,9 +553,10 @@ async function scenario({ cookie, church, link, bible, update, fake, email }) {
   }
   await own.ev("document.getElementById('logout').click(), 1");
   await until(async () => /\/login/.test(await own.ev('location.pathname').catch(() => '')), 15000);
-  const after3 = await own.ev(`(async () => { const n = await new Promise(res => { const r = indexedDB.open('wp-offline', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; }); const k = await caches.keys(); return JSON.stringify({ n, pages: k.includes('wp-pages-v1'), shell: k.some(x => x.startsWith('wp-shell-')), path: location.pathname }); })()`).then(JSON.parse).catch(e => ({ error: String(e) }));
-  check(pendingNow > 0 ? '로그아웃 확인 → 이 브라우저 보관(못 올린 것 포함) 지움 · 앱 껍데기는 남음' : '로그아웃 (못 올린 것 없음 → 묻지 않고) → 보관 지움 · 앱 껍데기는 남음',
-    after3.n === 0 && !after3.pages && after3.shell && before3 > 0 && (pendingNow > 0 || own.dialogs.length === 0), { before: before3, ...after3, dialogs: own.dialogs.length });
+  const after3 = await own.ev(`(async () => { const n = await new Promise(res => { const r = indexedDB.open('wp-offline', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; }); const k = await caches.keys(); const sh = k.find(x => x.startsWith('wp-shell-')); const wasm = sh ? !!(await (await caches.open(sh)).match('/control/wp-app_bg.wasm')) : false; return JSON.stringify({ n, pages: k.includes('wp-pages-v1'), wasm, path: location.pathname }); })()`).then(JSON.parse).catch(e => ({ error: String(e) }));
+  // 점검 2026-11-28 1번 덧붙임: 앱 껍데기도 지운다(끼워 넣은 가짜 스크립트가 남지 않게) — 다음에 열 때 받는 대로 다시 담는다
+  check(pendingNow > 0 ? '로그아웃 확인 → 이 브라우저 보관(못 올린 것 포함) · 앱 껍데기 지움' : '로그아웃 (못 올린 것 없음 → 묻지 않고) → 보관 · 앱 껍데기 지움',
+    after3.n === 0 && !after3.pages && !after3.wasm && before3 > 0 && (pendingNow > 0 || own.dialogs.length === 0), { before: before3, ...after3, dialogs: own.dialogs.length });
 
   writeFileSync(join(out, `${tierName}-logs.txt`), [...main.logs, '--- output ---', ...outTab.logs, '--- service worker ---', ...b.swlog].join('\n'));
   try { cv.s.close(); } catch { /* 이미 */ }

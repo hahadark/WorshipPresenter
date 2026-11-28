@@ -2,6 +2,7 @@
 // - 열쇠 원문은 저장하지 않는다. HMAC-SHA256(AUTH_SECRET, 교회:역할:열쇠) 만 둔다 → DB 만 새어 나가도 PIN 을 되찾을 수 없다.
 // - 쿠키는 { 교회, 역할, 열쇠 id, 만료 } 를 서명한 것. 열쇠를 지우면 그 열쇠로 만든 쿠키가 모두 죽는다 (요청마다 확인, 30초 기억).
 // - 틀린 횟수는 D1 에 센다 (기기 주소별 5번마다 30초~, PIN 은 교회 전체 30번이면 15분 — 긴 열쇠는 교회 전체를 잠그지 않는다).
+import * as guard from './guard.mjs';
 import { ROLES, SESSION_TTL, validChurch } from './protocol.mjs';
 import { memberAlive } from './identity/members.mjs'; // 2단계 사람 계정 ('m:' 열쇠)
 import { demoAlive } from './tiers/demo.mjs'; // 7단계 둘러보기 ('d:' 열쇠)
@@ -46,12 +47,13 @@ function randomText(n) {
 export function newId() {
   return randomText(10);
 }
-/** 리모컨 · 편집기는 사람이 치는 PIN 6자리, 나머지는 긴 열쇠 (약 185비트) */
+/** 리모컨 · 편집기는 사람이 치는 PIN 8자리(점검 6번 — 6자리는 하루 상한 안에서도 몇 주면 맞힘), 나머지는 긴 열쇠 (약 185비트). 예전 6자리 PIN 도 그대로 된다 */
+export const PIN_DIGITS = 8;
 export function newSecret(role) {
   if (role === 'remote' || role === 'editor') {
     let n;
-    do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4_294_000_000);
-    return String(100000 + (n % 900000));
+    do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4_230_000_000);
+    return String(10_000_000 + (n % 90_000_000));
   }
   return randomText(32);
 }
@@ -119,22 +121,8 @@ export async function sessionOf(request, env) {
   return s;
 }
 
-// ---------- 틀린 횟수 ----------
-const IP_STEP = 5, IP_LOCK = 30_000, ALL_LIMIT = 30, ALL_LOCK = 15 * 60_000, WINDOW = 15 * 60_000;
-async function lockedUntil(env, church, scope, now) {
-  const r = await env.DB.prepare('SELECT locked_until AS u FROM auth_failures WHERE church_id = ?1 AND scope = ?2').bind(church, scope).first();
-  return r && r.u > now ? r.u : 0;
-}
-async function noteFailure(env, church, scope, now, step, lock) {
-  const r = await env.DB.prepare('SELECT count AS n, updated_at AS at FROM auth_failures WHERE church_id = ?1 AND scope = ?2').bind(church, scope).first();
-  const n = r && now - r.at < WINDOW ? r.n + 1 : 1;
-  // 걸릴 때마다 두 배 (30초 → 1분 → 2분 … 최대 15분)
-  const until = n % step === 0 ? now + Math.min(lock * 2 ** (n / step - 1), ALL_LOCK) : 0;
-  await env.DB.prepare(
-    'INSERT INTO auth_failures (church_id, scope, count, locked_until, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (church_id, scope) DO UPDATE SET count = ?3, locked_until = ?4, updated_at = ?5',
-  ).bind(church, scope, n, until, now).run();
-}
-
+// ---------- 틀린 횟수 (guard.mjs — 점검 5 · 6번) ----------
+const IP_STEP = 5, IP_LOCK = 30_000;
 /**
  * 교회 + 열쇠(또는 PIN) → 맞는 자격. roles 안에서만 찾는다.
  * 돌려주는 값: { ok:true, role, cred } · { ok:false, status, error }
@@ -146,9 +134,15 @@ export async function verify(env, church, secret, roles, ip, now = Date.now()) {
   // 교회 전체 잠금은 PIN(6자리)에만: 긴 열쇠(설치판 · 출력 · 주인)는 맞히기가 불가능하므로 주소별로만 늦춘다.
   // 그렇지 않으면 누구든 틀린 PIN 을 30번 보내 설치판 연결 · OBS 로그인까지 막을 수 있다.
   const pinLike = secret.length <= 12;
-  const scopes = pinLike ? [`ip:${ip || '-'}`, 'pins'] : [`ip:${ip || '-'}`];
+  const scopes = pinLike ? [`ip:${ip || '-'}`, 'pins', 'pinday'] : [`ip:${ip || '-'}`];
+  // D1 앞의 메모리 막이: 한 주소가 1분에 여러 번 틀리면 D1 을 읽지도 쓰지도 않고 막는다
+  if (guard.throttled('fail', ip || '-', guard.MEM_LIMITS.failures, now, false)) return { ok: false, status: 429, error: '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.' };
   for (const s of scopes) {
-    if (await lockedUntil(env, church, s, now)) return { ok: false, status: 429, error: '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.' };
+    if (await guard.lockedUntil(env, church, s, now)) {
+      return { ok: false, status: 429, error: s === 'pins' || s === 'pinday'
+        ? 'PIN 을 여러 번 틀린 요청이 많아 이 교회의 새 PIN 로그인을 잠시 막았습니다. 이미 로그인한 기기는 그대로 됩니다. 주인 화면에서 PIN 을 새로 만들 수 있습니다.'
+        : '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.' };
+    }
   }
   const hashes = await Promise.all(roles.map(r => credHash(env, church, r, secret)));
   const marks = hashes.map((_, i) => `?${i + 2}`).join(',');
@@ -161,8 +155,15 @@ export async function verify(env, church, secret, roles, ip, now = Date.now()) {
     await env.DB.prepare('UPDATE credentials SET last_used_at = ?3 WHERE church_id = ?1 AND id = ?2').bind(church, row.id, now).run();
     return { ok: true, role: row.role, cred: row.id };
   }
-  await noteFailure(env, church, scopes[0], now, IP_STEP, IP_LOCK);
-  if (pinLike) await noteFailure(env, church, 'pins', now, ALL_LIMIT, ALL_LOCK);
+  guard.throttled('fail', ip || '-', guard.MEM_LIMITS.failures, now, true);
+  // 없는 교회 이름이면 적지 않는다 (아무 이름으로 auth_failures 줄을 끝없이 만들지 못하게)
+  if (await guard.churchExists(env, church)) {
+    await guard.noteFailure(env, church, scopes[0], now, { step: IP_STEP, lock: IP_LOCK });
+    if (pinLike) {
+      await guard.noteFailure(env, church, 'pins', now, guard.PIN_RULES.pins);
+      await guard.noteFailure(env, church, 'pinday', now, guard.PIN_RULES.pinday);
+    }
+  }
   return bad;
 }
 

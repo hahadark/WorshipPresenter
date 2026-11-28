@@ -8,6 +8,8 @@
 // 세션: 사람마다 · 기기마다 member_sessions 한 줄. 쿠키 열쇠 칸 'm:<사람>:<세대>:<세션>'.
 //   이 기기 기억(기본): 90일, 하루 넘게 쓰면 90일로 다시 늘림 · 끄면: 브라우저를 닫으면 끝나는 쿠키 + 서버에서도 12시간.
 import * as auth from '../auth.mjs';
+import * as guard from '../guard.mjs';
+import { memberLimit } from '../tiers/index.mjs';
 import { HOME, PROTOCOL, fail, json } from '../protocol.mjs';
 import { readBody } from '../data/documents.mjs';
 import { actorOf } from '../data/store.mjs';
@@ -40,20 +42,19 @@ export function uaName(ua) {
   return o ? `${b} · ${o}` : b;
 }
 
-// ---------- 틀린 횟수 (auth_failures, 교회를 모르니 church_id '*') ----------
-const LOCK_MAX = 15 * 60_000, WINDOW = 15 * 60_000;
-async function locked(env, scope, now) {
-  const r = await env.DB.prepare("SELECT locked_until AS u FROM auth_failures WHERE church_id = '*' AND scope = ?1").bind(scope).first();
-  return !!r && r.u > now;
+// ---------- 틀린 횟수 (guard.mjs, 교회를 모르니 church_id '*') ----------
+// 점검 15번: 예전에는 이름마다 전역 잠금(plogin:<이름>)도 걸어, 남의 이름으로 10번 틀리면 그 이름을 쓰는 모든 교회 사람이 잠겼다.
+// 이제 주소별 잠금(pip:) + 메모리 막이만. 비밀번호는 10자 이상(만들 때 16자 무작위)이라 여러 주소로 나눠 맞히기도 어렵다.
+async function locked(env, scope, now, ip) {
+  if (guard.throttled('fail', ip, guard.MEM_LIMITS.failures, now, false)) return true;
+  return !!(await guard.lockedUntil(env, '*', scope, now));
 }
-async function noteFailure(env, scope, now, step, lock) {
-  const r = await env.DB.prepare("SELECT count AS n, updated_at AS at FROM auth_failures WHERE church_id = '*' AND scope = ?1").bind(scope).first();
-  const n = r && now - r.at < WINDOW ? r.n + 1 : 1;
-  const until = n % step === 0 ? now + Math.min(lock * 2 ** (n / step - 1), LOCK_MAX) : 0;
-  await env.DB.prepare(
-    "INSERT INTO auth_failures (church_id, scope, count, locked_until, updated_at) VALUES ('*', ?1, ?2, ?3, ?4) ON CONFLICT (church_id, scope) DO UPDATE SET count = ?2, locked_until = ?3, updated_at = ?4",
-  ).bind(scope, n, until, now).run();
+async function noteFailure(env, scope, now, step, lock, ip) {
+  guard.throttled('fail', ip, guard.MEM_LIMITS.failures, now, true);
+  await guard.noteFailure(env, '*', scope, now, { step, lock });
 }
+/** 쉬운 로그인이 한 이름으로 보는 교회 수 (만들 때도 이만큼만 — identity/index.mjs create) */
+export const LOGIN_NAME_MAX = 5;
 
 // ---------- 세션 ----------
 function sessionCookie(request, token, remember) {
@@ -163,11 +164,11 @@ async function passwordLogin(request, env, url) {
   const password = typeof a.password === 'string' ? a.password : '';
   if (!validLogin(login) || !password || password.length > 200) return fail(401, BAD);
   const now = Date.now();
-  const ipScope = `pip:${ipOf(request)}`, userScope = `plogin:${login}`;
-  if ((await locked(env, ipScope, now)) || (await locked(env, userScope, now))) return fail(429, '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.');
+  const ip = ipOf(request), ipScope = `pip:${ip}`;
+  if (await locked(env, ipScope, now, ip)) return fail(429, '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.');
   const subject = `pw:${login}`;
   const rows = (await env.DB.prepare(
-    'SELECT m.* FROM members m JOIN churches h ON h.id = m.church_id WHERE m.subject = ?1 AND m.disabled_at IS NULL AND h.disabled_at IS NULL ORDER BY m.created_at LIMIT 5',
+    'SELECT m.* FROM members m JOIN churches h ON h.id = m.church_id WHERE m.subject = ?1 AND m.disabled_at IS NULL AND h.disabled_at IS NULL ORDER BY m.created_at LIMIT ' + LOGIN_NAME_MAX,
   ).bind(subject).all()).results;
   const list = [];
   // 같은 이름이 여러 교회에 있으면 비밀번호가 맞는 교회만 (교회마다 따로 만든 계정). 없는 이름이어도 한 번은 계산한다 (있는지 시간으로 알아내지 못하게)
@@ -175,8 +176,7 @@ async function passwordLogin(request, env, url) {
     if (await checkPassword(env.AUTH_SECRET, m.church_id, subject, password, m.secret_hash || 'p1$20000$AAAAAAAAAAAAAAAAAAAAAA$x') && m.id) list.push({ church: m.church_id, m });
   }
   if (!list.length) {
-    await noteFailure(env, ipScope, now, 5, 30_000);
-    await noteFailure(env, userScope, now, 10, 60_000);
+    await noteFailure(env, ipScope, now, 5, 30_000, ip);
     return fail(401, BAD);
   }
   const r = await finish(env, request, list, { remember: a.remember !== false, via: 'password', next: a.next });
@@ -197,7 +197,7 @@ export async function googleMemberships(env, who, inviteToken = '', now = Date.n
   const claim = async inv => {
     const old = await env.DB.prepare('SELECT * FROM members WHERE church_id = ?1 AND subject = ?2').bind(inv.church_id, subject).first();
     if (!old || old.disabled_at) {
-      if ((await listMembers(env, inv.church_id)).length >= MAX_MEMBERS) return;
+      if ((await listMembers(env, inv.church_id)).length >= (await memberLimit(env, inv.church_id, MAX_MEMBERS))) return;
       await createMember(env, inv.church_id, { subject, role: inv.role, label: (who.email || '').split('@')[0].slice(0, 60) || (inv.label || ''), secretHash: null }, now);
     }
     const m = await env.DB.prepare('SELECT id FROM members WHERE church_id = ?1 AND subject = ?2').bind(inv.church_id, subject).first();

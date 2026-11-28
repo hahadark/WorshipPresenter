@@ -296,10 +296,34 @@ export class ChurchRoom extends DurableObject {
 
   // ---------- 송출 주체에게 넘기는 요청 ----------
   /** 출력 화면이 알리는 '영상 길이 · 영상 끝남' 만 넘긴다 */
+  // 점검 17번: 출력 열쇠(보기 전용)만 가진 사람도 '영상 끝남' 을 보내 자동 넘김을 일으킬 수 있었다 (영상 열쇠는 받은 render 에 들어 있다).
+  // 이제 지금 송출 중인 영상의 열쇠와 같고 · 재생 중이고 · 그 영상에 한 번만 · 재생 위치가 알려진 길이(여러 화면이 알린 것 중 가장 긴 것)의 끝 가까이일 때만 넘긴다.
+  liveVideo() {
+    for (const [name, text] of this.renders) {
+      if (!text || !text.includes('"video"')) continue;
+      let d; try { d = JSON.parse(text); } catch { continue; }
+      const v = d && d.video;
+      if (v && v.key) return { ...v, age: Date.now() - (this.renderAt.get(name) || Date.now()) };
+    }
+    return null;
+  }
   viewCommand(m) {
     if (!m || !VIEW_COMMANDS.includes(m.cmd)) return fail(403, '클라우드에서는 쓸 수 없는 명령입니다.');
+    const key = String(m.args?.key ?? '').slice(0, 400);
+    const duration = Number(m.args?.duration) || null;
+    const v = this.liveVideo();
+    if (!v || v.key !== key) return json({ ok: true, result: null }); // 지금 영상이 아니면 버림 (늦게 온 옛 알림 포함)
+    if (!this.videoSeen || this.videoSeen.key !== key) this.videoSeen = { key, dur: 0, ended: false };
+    if (m.cmd === 'videoMeta') {
+      if (duration > 0) this.videoSeen.dur = Math.max(this.videoSeen.dur, Math.min(duration, 6 * 3600));
+    } else if (m.cmd === 'videoEnded') {
+      const pos = (Number(v.offset) || 0) + (v.playing ? ((Number(v.now) || 0) - (Number(v.at) || 0) + v.age) / 1000 : 0);
+      const need = Math.max(1, (this.videoSeen.dur || duration || 0) - 2);
+      if (this.videoSeen.ended || !v.playing || pos < need) return json({ ok: true, result: null });
+      this.videoSeen.ended = true;
+    }
     const src = this.source();
-    if (src) send(src, { t: 'cmd', cmd: m.cmd, args: { key: String(m.args?.key ?? '').slice(0, 400), duration: Number(m.args?.duration) || null } });
+    if (src) send(src, { t: 'cmd', cmd: m.cmd, args: { key, duration } });
     return json({ ok: true, result: null });
   }
 
