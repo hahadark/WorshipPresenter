@@ -21,6 +21,8 @@ pub mod fonts;
 pub mod live;
 pub mod media;
 pub mod menu;
+pub mod offline; // 6단계: 서비스 워커 · IndexedDB 보관함 · '연결 끊김 · 올릴 것 N개'
+pub mod outbox; // 6단계: 올릴 줄 (POST /api/v1/sync 20개씩)
 pub mod store;
 pub mod usage;
 
@@ -81,6 +83,10 @@ impl eframe::App for WebApp {
         self.0.ui(ui, frame);
         cloud::ui(ui.ctx()); // 클라우드 상태 띠 (보기 전용 · 넘겨받기 · 교회 관리)
         media::ui(ui.ctx(), &self.0.core); // 휴대폰 카메라 창
+        if cloud::authed() && !cloud::demo() {
+            let live = self.0.core.try_lock().is_some_and(|g| g.pres.live.as_ref().is_some_and(|l| l.visible));
+            offline::ui(ui.ctx(), live); // 6단계: 연결 끊김 · 올릴 것 N개 · 저장 멈춤 · 새 버전 있음
+        }
         if !DEBUG_ON.with(|d| *d) {
             return;
         }
@@ -94,7 +100,7 @@ impl eframe::App for WebApp {
             let g = self.0.core.lock();
             (crate::camscan::choices(&g).iter().map(|c| json_pair(&c.device_id, &c.label)).collect::<Vec<_>>(), g.store.list_versions().iter().map(|v| v.id.clone()).collect::<Vec<_>>(), g.camera_probing())
         };
-        let s = serde_json::json!({ "search": self.0.search, "cue": cue, "focus": focus, "live": live, "cloud": format!("{:?}", cloud::state()), "cloudButtons": cloud::debug_rects(), "cloudTrace": cloud::trace_dump(), "pointer": ui.ctx().input(|i| serde_json::json!({ "down": i.pointer.any_down(), "pos": i.pointer.latest_pos().map(|p| [p.x, p.y]), "drag": i.pointer.is_decidedly_dragging(), "focused": i.focused })), "wantsPtr": ui.ctx().egui_wants_pointer_input(), "frame": ui.ctx().cumulative_frame_nr(), "aiWaiting": wp_core::web::ai::waiting(), "mediaBusy": media::busy(), "cameras": cams, "camProbing": probing, "versions": versions, "recap": crate::recap_ui::debug(), "usage": usage::debug() }).to_string();
+        let s = serde_json::json!({ "search": self.0.search, "cue": cue, "focus": focus, "live": live, "cloud": format!("{:?}", cloud::state()), "cloudButtons": cloud::debug_rects(), "cloudTrace": cloud::trace_dump(), "pointer": ui.ctx().input(|i| serde_json::json!({ "down": i.pointer.any_down(), "pos": i.pointer.latest_pos().map(|p| [p.x, p.y]), "drag": i.pointer.is_decidedly_dragging(), "focused": i.focused })), "wantsPtr": ui.ctx().egui_wants_pointer_input(), "frame": ui.ctx().cumulative_frame_nr(), "aiWaiting": wp_core::web::ai::waiting(), "mediaBusy": media::busy(), "offline": offline::debug(), "store": store::debug(), "cameras": cams, "camProbing": probing, "versions": versions, "recap": crate::recap_ui::debug(), "usage": usage::debug() }).to_string();
         DEBUG.with(|d| *d.borrow_mut() = s);
     }
 }
@@ -269,8 +275,13 @@ pub fn start() {
                     if authed {
                         store::cloud_start(shared.clone()); // 큐시트 · 찬양: /api/v1/documents · sync
                         bible::start(shared.clone()); // 성경: 교회 번역본 (IndexedDB 에 보관)
-                        cloud::start_bridge(shared.clone()); // 송출 주체 (/bridge, 주인만)
-                        usage::start(shared.clone()); // 사용 기록 → 교회 클라우드 (예배 후 정리가 읽음)
+                        let sb = shared.clone();
+                        offline::when_primary(move || {
+                            cloud::start_bridge(sb.clone());
+                            live::push_all(); // 잠금이 정해지기 전에 출력 창이 달라고 한 지금 화면
+                            store::kick(sb); // 잠금이 정해지기 전에 미룬 올리기
+                        }); // 송출 주체 (/bridge, 주인만 · 같은 브라우저에서 한 탭만 — 6단계 탭 잠금)
+                        usage::start(shared.clone()); // 사용 기록 → 교회 클라우드 (예배 후 정리가 읽음 — 송출한 탭에만 기록이 있다)
                     } else {
                         store::start(shared.clone()); // 둘러보기 · 시험: localStorage
                     }
