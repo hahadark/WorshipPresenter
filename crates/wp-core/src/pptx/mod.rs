@@ -69,20 +69,44 @@ pub struct Rel {
     pub external: bool,
 }
 
+/// [점검 N3] pptx(zip) 안 항목 하나 · 전체를 풀었을 때 상한 · 항목 수.
+/// zip 머리의 '풀린 크기' 는 파일이 적은 값이라 믿지 않는다 — 먼저 잡지 않고(작게 시작), 실제로 읽은 만큼만 키우며 상한에서 끊는다.
+/// 항목 하나가 넘으면 그 항목만 건너뛴다(슬라이드에 쓰지 않는 영상 · 소리 같은 것), 합이 넘으면 파일을 거절한다.
+pub const PKG_ENTRY_MAX: u64 = 64 << 20;
+pub const PKG_TOTAL_MAX: u64 = 256 << 20;
+pub const PKG_ENTRIES_MAX: usize = 20_000;
+
 impl Pkg {
     pub fn open(bytes: &[u8]) -> Result<Self, String> {
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("pptx(zip) 를 열 수 없습니다: {e}"))?;
+        if z.len() > PKG_ENTRIES_MAX {
+            return Err(format!("pptx 안 항목이 너무 많습니다 ({}개).", z.len()));
+        }
         let mut files = HashMap::new();
+        let mut total: u64 = 0;
         for i in 0..z.len() {
-            let Ok(mut f) = z.by_index(i) else { continue };
+            let Ok(f) = z.by_index(i) else { continue };
             if f.is_dir() {
                 continue;
             }
             let Ok(name) = f.name().map(|n| n.to_string()) else { continue };
-            let mut buf = Vec::with_capacity(f.size() as usize);
-            if f.read_to_end(&mut buf).is_ok() {
-                files.insert(name, buf);
+            if f.size() > PKG_ENTRY_MAX {
+                log::warn!("pptx 안 '{name}' 이 너무 커서({}MB) 읽지 않음", f.size() >> 20);
+                continue;
             }
+            // 적힌 크기는 믿지 않는다: 1 MiB 까지만 미리 잡고, 상한 + 1 바이트까지만 읽어 넘었는지 본다
+            let mut buf = Vec::with_capacity((f.size() as usize).min(1 << 20));
+            let Ok(n) = f.take(PKG_ENTRY_MAX + 1).read_to_end(&mut buf) else { continue };
+            if n as u64 > PKG_ENTRY_MAX {
+                log::warn!("pptx 안 '{name}' 이 적힌 것보다 크게 풀려 읽지 않음");
+                continue;
+            }
+            total += n as u64;
+            if total > PKG_TOTAL_MAX {
+                return Err(format!("pptx 안 파일이 너무 큽니다 (풀면 {}MB 넘음).", PKG_TOTAL_MAX >> 20));
+            }
+            buf.shrink_to_fit();
+            files.insert(name, buf);
         }
         Ok(Self { files, xml: HashMap::new() })
     }
@@ -1372,6 +1396,66 @@ pub fn slide_text(s: &Slide) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 압축 폭탄 zip: 작은 파일이 풀면 커지는 항목들 (0 만 가득 → deflate 로 1000:1 가까이)
+    fn bomb(entries: &[(&str, usize)]) -> Vec<u8> {
+        use std::io::Write;
+        let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opt: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(false);
+        let chunk = vec![0u8; 1 << 20];
+        for (name, size) in entries {
+            zw.start_file(*name, opt).unwrap();
+            let mut left = *size;
+            while left > 0 {
+                let n = left.min(chunk.len());
+                zw.write_all(&chunk[..n]).unwrap();
+                left -= n;
+            }
+        }
+        zw.finish().unwrap().into_inner()
+    }
+
+    /// zip 머리(지역 · 중앙)의 '풀린 크기' 를 거짓으로 바꾼다
+    fn lie_size(mut z: Vec<u8>, size: u32) -> Vec<u8> {
+        for i in 0..z.len().saturating_sub(46) {
+            match &z[i..i + 4] {
+                [0x50, 0x4b, 0x03, 0x04] => z[i + 22..i + 26].copy_from_slice(&size.to_le_bytes()),
+                [0x50, 0x4b, 0x01, 0x02] => z[i + 24..i + 28].copy_from_slice(&size.to_le_bytes()),
+                _ => {}
+            }
+        }
+        z
+    }
+
+    /// 적힌 크기가 거짓이어도: 4 GB 라고 적은 작은 항목은 먼저 잡지 않고 건너뛰고, 10 바이트라고 적고 크게 풀리는 항목은 상한에서 끊는다
+    #[test]
+    fn zip_declared_size_is_not_trusted() {
+        let huge = lie_size(bomb(&[("ppt/a.xml", 100)]), 0xFFFF_FFF0);
+        let p = Pkg::open(&huge).unwrap();
+        assert!(!p.has("ppt/a.xml"), "4 GB 라고 적힌 항목은 읽지 않음 (먼저 잡지도 않음)");
+        let small = lie_size(bomb(&[("ppt/b.bin", (PKG_ENTRY_MAX + (1 << 20)) as usize)]), 10);
+        if let Ok(p) = Pkg::open(&small) {
+            assert!(p.raw("ppt/b.bin").is_none_or(|b| b.len() as u64 <= PKG_ENTRY_MAX), "상한 넘게 읽지 않음");
+        }
+    }
+
+    /// 웹 PPT(점검 N3): 풀린 크기를 믿고 먼저 잡거나 끝없이 읽지 않는다 — 항목 하나 · 전체 상한
+    #[test]
+    fn zip_bomb_is_bounded() {
+        // 항목 하나가 상한(PKG_ENTRY_MAX)보다 크면 그 항목은 읽지 않는다 (슬라이드에 쓰지 않는 영상 같은 것) — 나머지는 연다
+        let b = bomb(&[("ppt/presentation.xml", 10), ("ppt/media/huge.bin", (PKG_ENTRY_MAX + (1 << 20)) as usize)]);
+        assert!(b.len() < 2 << 20, "폭탄은 작다: {}", b.len());
+        let p = Pkg::open(&b).unwrap();
+        assert!(p.has("ppt/presentation.xml"));
+        assert!(!p.has("ppt/media/huge.bin"), "상한 넘는 항목은 읽지 않음");
+        // 풀린 합이 전체 상한(PKG_TOTAL_MAX)을 넘으면 거절
+        let each = (PKG_ENTRY_MAX - (1 << 20)) as usize;
+        let n = (PKG_TOTAL_MAX as usize / each) + 1;
+        let names: Vec<String> = (0..n).map(|i| format!("ppt/media/m{i}.bin")).collect();
+        let list: Vec<(&str, usize)> = names.iter().map(|x| (x.as_str(), each)).collect();
+        let e = Pkg::open(&bomb(&list)).err().expect("전체 상한 넘으면 거절");
+        assert!(e.contains("너무 큽"), "{e}");
+    }
     #[test]
     fn colors_and_labels() {
         let x = r#"<a:x xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:srgbClr val="FF0000"><a:lumMod val="50000"/></a:srgbClr></a:x>"#;
