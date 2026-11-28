@@ -72,7 +72,7 @@ fn body(ui: &mut egui::Ui, core: &Shared) {
     ui.add(egui::Label::new(RichText::new(tr("켜면 지금 송출하는 화면 글(가사 · 성경 본문 · 공지)과 리모컨에 보이는 큐시트 순서 이름, 화면이 청한 그림 · 영상이 로그인한 사람만 들어오는 교회 클라우드로 갑니다. 끄면 아무것도 보내지 않습니다.")).small().color(p.muted)).wrap());
     ui.add_space(4.0);
     let mut en = cf.enabled;
-    if form_row(ui, "", |ui| ui.checkbox(&mut en, tr("클라우드 연결 켜기"))).changed() {
+    if form_row(ui, "", |ui| ui.checkbox(&mut en, tr("이 PC 의 송출 화면을 클라우드로 (예배당 PC 만 켜기)"))).changed() {
         changed(core, |d| d["enabled"] = json!(en));
     }
     let mut url = cf.url.clone();
@@ -124,6 +124,7 @@ fn body(ui: &mut egui::Ui, core: &Shared) {
         let (mark, text) = match st.state.as_str() {
             "online" => ("ok", tr("연결됨")),
             "connecting" => ("info", tr("잇는 중…")),
+            "standby" => ("warn", tr("대기 — 다른 곳이 클라우드로 송출 중")), // 점검 3
             "error" => ("warn", tr("끊김 — 다시 잇는 중")),
             _ => ("info", tr("꺼짐")),
         };

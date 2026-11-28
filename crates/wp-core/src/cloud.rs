@@ -224,9 +224,27 @@ impl Write for Stream {
     }
 }
 
-fn connect(cf: &Conf) -> Result<WebSocket<Stream>, End> {
+/// 이 설치판의 지문 (점검 3: 중계실이 '같은 PC 가 다시 붙음' 과 '다른 PC' 를 가린다). PC 이름 + 자료 폴더의 sha256 앞 16자 —
+/// 자료를 다른 PC 로 옮기면 PC 이름이 달라 다른 지문이 된다. 원문(PC 이름 · 경로)은 보내지 않는다
+pub fn device_id(core: &Core) -> String {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(format!("wp-device\u{0}{}\u{0}{}", crate::sync::hostname(), core.data_dir.to_string_lossy()).as_bytes());
+    h[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// 중계실 메시지 → 대기 여부 (ready 의 standby · 'standby' 로 내려감 · 'active' 로 올라감). 그 밖은 None
+pub fn standby_of(m: &Value) -> Option<bool> {
+    match m["t"].as_str() {
+        Some("ready") => Some(m["standby"] == true),
+        Some("standby") => Some(true),
+        Some("active") => Some(false),
+        _ => None,
+    }
+}
+
+fn connect(cf: &Conf, device: &str) -> Result<WebSocket<Stream>, End> {
     use tungstenite::client::IntoClientRequest;
-    let url = bridge_url(&cf.url).map_err(End::Fatal)?;
+    let url = format!("{}?device={device}", bridge_url(&cf.url).map_err(End::Fatal)?);
     let u = url::Url::parse(&url).map_err(|e| End::Fatal(e.to_string()))?;
     let host = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').to_string();
     let port = u.port_or_known_default().unwrap_or(443);
@@ -291,7 +309,8 @@ struct Sent {
 }
 
 fn session(core: &Shared, cf: &Conf) -> End {
-    let mut ws = match connect(cf) {
+    let device = device_id(&core.lock());
+    let mut ws = match connect(cf, &device) {
         Ok(w) => w,
         Err(e) => return e,
     };
@@ -311,6 +330,9 @@ fn session(core: &Shared, cf: &Conf) -> End {
     let mut last_ping = Instant::now();
     let mut last_conf = Instant::now();
     let mut online_marked = false;
+    // 대기: 다른 PC 의 설치판(또는 넘겨받은 웹 조작 화면)이 송출 중 — 화면 자료를 보내지 않고 기다린다 (점검 3)
+    let mut standby = false;
+    let mut told = false;
     loop {
         // 1) 받기 (40ms 기다림)
         match ws.read() {
@@ -326,8 +348,26 @@ fn session(core: &Shared, cf: &Conf) -> End {
                         if m["v"].as_u64() != Some(PROTOCOL) {
                             return End::Fatal(crate::i18n::tr("클라우드와 설치판의 연결 방식(계약 버전)이 다릅니다. 설치판을 새 버전으로 올려 주세요."));
                         }
-                        set_state("online", "");
                         online_marked = true;
+                        standby = m["standby"] == true;
+                        if standby {
+                            let who = if m["active"]["source"] == "web" { crate::i18n::tr("웹 조작 화면") } else { crate::i18n::tr("다른 PC 의 설치판") };
+                            set_state("standby", &crate::i18n::tr_args("{1}이 클라우드로 송출 중이라 이 PC 는 대기합니다. 그쪽이 끊기면 이 PC 가 이어받습니다.", &[&who]));
+                            if !told {
+                                told = true;
+                                core.lock().notify(crate::i18n::tr_args("클라우드: {1}이 송출 중이라 이 PC 는 대기합니다 (이 PC 의 예배당 창 · OBS 는 그대로).", &[&who]), "warn");
+                            }
+                        } else {
+                            set_state("online", "");
+                        }
+                    }
+                    "standby" | "active" => {
+                        standby = standby_of(&m).unwrap_or(standby);
+                        if standby {
+                            set_state("standby", &crate::i18n::tr("다른 곳이 클라우드 송출을 넘겨받아 이 PC 는 대기합니다."));
+                        } else {
+                            set_state("online", "");
+                        }
                     }
                     "sync" => { sent = Sent::default(); live = true; draw = true; ui = true; }
                     "viewers" => {
@@ -375,7 +415,7 @@ fn session(core: &Shared, cf: &Conf) -> End {
             }
         }
         // 3) 보내기 (바뀐 것만)
-        if online_marked && (live || draw || ui) {
+        if online_marked && !standby && (live || draw || ui) {
             let frames = collect(&core.lock(), &mut sent, live || ui, draw, ui);
             live = false; draw = false; ui = false;
             for f in frames {
@@ -443,7 +483,7 @@ fn collect(core: &Core, sent: &mut Sent, renders: bool, draw: bool, remote: bool
     if renders {
         for c in clients(core) {
             let data = if c == "stage" { core.stage_payload() } else { core.output_payload(&c) };
-            let data = crate::cloudsync::for_output(data); // 2단계 B: 이 PC 파일 주소 → 자산 주소 · 중계 표 (동기화를 끄면 그대로)
+            let data = crate::cloudsync::for_output(core, data); // 이 PC 파일 주소 → 중계 표 · 자산 주소 (동기화와 상관없이, 점검 7)
             let k = tick_key(&data);
             if sent.render.get(&c) != Some(&k) {
                 out.push(format!(r#"{{"t":"render","client":{},"data":{data}}}"#, json!(c)));
@@ -460,7 +500,7 @@ fn collect(core: &Core, sent: &mut Sent, renders: bool, draw: bool, remote: bool
     }
     if remote {
         let v = crate::remote::state_for(core);
-        let v = crate::cloudsync::for_output(v); // 2단계 B
+        let v = crate::cloudsync::for_output(core, v); // 점검 7
         let k = tick_key(&v);
         if sent.remote != k {
             out.push(format!(r#"{{"t":"remote","data":{v}}}"#));
@@ -501,6 +541,7 @@ fn handle_request(core: &Shared, cf: &Conf, m: &Value, out: &mpsc::SyncSender<Ou
     let path = m["path"].as_str().unwrap_or("");
     let q = |k: &str| m["query"][k].as_str().unwrap_or("").to_string();
     let body = &m["body"];
+    let body = &crate::cloudsync::unmask(body); // 클라우드에 보낸 가린 주소 → 이 PC 의 원래 주소 (점검 7)
     if body.to_string().len() > BODY_MAX {
         return Some(res(id, 413, json!({ "ok": false, "error": "너무 큽니다." })));
     }
@@ -508,7 +549,7 @@ fn handle_request(core: &Shared, cf: &Conf, m: &Value, out: &mpsc::SyncSender<Ou
     match (method, path) {
         ("GET", "/r/state") => {
             if !cf.remote { return deny("리모컨"); }
-            let mut v = crate::remote::state_for(&core.lock());
+            let mut v = { let c = core.lock(); crate::cloudsync::for_output(&c, crate::remote::state_for(&c)) }; // 점검 7
             v["ok"] = json!(true);
             Some(res(id, 200, v))
         }
@@ -532,7 +573,7 @@ fn handle_request(core: &Shared, cf: &Conf, m: &Value, out: &mpsc::SyncSender<Ou
                 log::info!("클라우드 웹 편집기: {path}");
             }
             Some(match r {
-                Ok(mut v) => { v["ok"] = json!(true); res(id, 200, v) }
+                Ok(v) => { let mut v = crate::cloudsync::for_output(&c, v); v["ok"] = json!(true); res(id, 200, v) } // 점검 7: 큐시트 안 PC 경로도 가림
                 Err(e) if e == "conflict" => res(id, 409, json!({ "ok": false, "conflict": true, "error": crate::i18n::tr("그 사이 다른 곳(조작 화면이나 다른 브라우저)에서 이 큐시트를 고쳤습니다. 다시 불러온 뒤 고쳐 주세요.") })),
                 Err(e) if path == "/e/cue" => res(id, 404, json!({ "ok": false, "error": crate::i18n::tr(&e) })),
                 Err(e) => res(id, 200, json!({ "ok": false, "error": crate::i18n::tr(&e) })),

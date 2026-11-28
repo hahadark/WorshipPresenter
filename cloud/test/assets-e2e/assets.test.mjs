@@ -255,6 +255,37 @@ test('나눠 올리기: 조각 크기 확인 · 빠진 조각 409 · 끝내기 �
   assert.equal((await req(`/api/v1/assets/uploads/${s2.json.uploadId}`, { cookie: ownerA })).status, 404);
 });
 
+test('나눠 올리기 sha256 선점 (점검 14): 확인 안 된 것은 올린 본인에게만, 남의 올리기 · 묻기는 진짜 내용으로', { timeout: 60_000 }, async () => {
+  const real = bytes(5000, 'real');
+  const hash = sha(real);
+  const fake = bytes(5000, 'fake');
+  // 편집 권한자(주인 A 쿠키)가 남의 파일 sha256 으로 엉뚱한 내용을 나눠 올림 (R2 는 multipart 의 sha256 을 확인하지 못함)
+  const hdr = { ...W, 'content-type': 'image/png', 'x-asset-sha256': hash, 'x-asset-name': 'bad.png', 'x-asset-size': String(fake.length) };
+  const s = await req('/api/v1/assets/uploads', { method: 'POST', cookie: ownerA, headers: hdr });
+  assert.equal(s.status, 201, s.text);
+  assert.equal((await bin(`/api/v1/assets/uploads/${s.json.uploadId}/parts/1`, { method: 'PUT', cookie: ownerA, headers: W, body: fake })).status, 200);
+  const done = await req(`/api/v1/assets/uploads/${s.json.uploadId}/complete`, { method: 'POST', cookie: ownerA, headers: W });
+  assert.equal(done.status, 201, done.text);
+  assert.equal(done.json.asset.verified, false);
+  // 다른 사람(설치판 열쇠)은 선점된 줄을 못 본다
+  const br = { bearer: cred('bridge').key };
+  const h = { authorization: `Bearer ${br.bearer}` };
+  assert.equal((await bin(`/api/v1/assets?sha256=${hash}`, { headers: h })).json.asset, null, '확인 안 된 남의 것은 묻기에 안 나옴');
+  const ms = await bin('/api/v1/assets/uploads', { method: 'POST', headers: { ...h, 'content-type': 'image/png', 'x-asset-sha256': hash, 'x-asset-name': 'x.png', 'x-asset-size': String(real.length) } });
+  assert.equal(ms.json.existed, false, '나눠 올리기 시작에서도 남의 확인 안 된 것을 쓰지 않음');
+  await bin(`/api/v1/assets/uploads/${ms.json.uploadId}`, { method: 'DELETE', headers: h });
+  // 진짜 파일을 한 번에 올리면 R2 가 확인한 새 줄 → 진짜 내용
+  const up = await upload(br, real, { name: '진짜.png' });
+  assert.equal(up.status, 201, up.buf.toString());
+  assert.equal(up.json.existed, false);
+  assert.equal(up.json.asset.verified, true);
+  assert.notEqual(up.json.id, done.json.id);
+  assert.ok((await bin(`/api/v1/assets/${up.json.id}`, { cookie: output })).buf.equals(real), '받는 것은 진짜 내용');
+  // 이제 확인된 것이 있으니 누구에게나 그것 (선점한 사람에게도)
+  assert.equal((await bin(`/api/v1/assets?sha256=${hash}`, { headers: h })).json.asset.id, up.json.id);
+  assert.equal((await req(`/api/v1/assets?sha256=${hash}`, { cookie: ownerA })).json.asset.id, up.json.id);
+});
+
 test('지우기는 표시만 → 되살리기 → 정리 명령 뒤에야 R2 에서 사라짐 (410 · 설치판 중계로 돌려보내기)', async () => {
   const body = bytes(5000);
   const { json: up } = await upload(ownerB, body, { name: '지울 것.png' });

@@ -1,4 +1,11 @@
 {
+ "이 PC 의 송출 화면을 클라우드로 (예배당 PC 만 켜기)": "Send this PC's live screens to the cloud (sanctuary PC only)",
+ "대기 — 다른 곳이 클라우드로 송출 중": "Standby — another place is sending to the cloud",
+ "웹 조작 화면": "the web control screen",
+ "다른 PC 의 설치판": "another PC",
+ "{1}이 클라우드로 송출 중이라 이 PC 는 대기합니다. 그쪽이 끊기면 이 PC 가 이어받습니다.": "{1} is sending to the cloud, so this PC is on standby. It takes over when that one disconnects.",
+ "클라우드: {1}이 송출 중이라 이 PC 는 대기합니다 (이 PC 의 예배당 창 · OBS 는 그대로).": "Cloud: {1} is sending, so this PC is on standby (this PC's sanctuary window and OBS keep working).",
+ "다른 곳이 클라우드 송출을 넘겨받아 이 PC 는 대기합니다.": "Another place took over cloud sending; this PC is on standby.",
  "웹에서는 녹음을 글로 바꾸지 않습니다 (설치판의 음성 인식). 받아 적은 설교 글을 아래에 붙여 넣으면 그 글만 AI 로 요약합니다.": "The web version does not transcribe recordings (that is the desktop app's speech recognition). Paste a sermon transcript below and only that text is summarized by AI.",
  "받아 적은 설교 글": "Sermon transcript",
  "교회 클라우드에서 그날 사용 기록을 받는 중…": "Getting that day's usage log from the church cloud…",

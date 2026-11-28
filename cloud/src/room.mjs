@@ -65,12 +65,16 @@ export class ChurchRoom extends DurableObject {
     const kind = who.role === 'bridge' ? 'desktop' : 'web';
     const cur = this.source();
     const ca = cur ? this.att(cur) : null;
-    // 대기로 붙는 경우: 웹은 주체가 이미 있으면 늘 대기. 설치판은 웹이 넘겨받아(claim) 쥐고 있을 때만 대기
+    // 설치판마다 이름 (?device=, 설치판이 PC 이름으로 만든 지문). 점검 3: 다른 설치판이 살아서 송출 중이면 새 설치판은 대기
+    // (먼저 붙은 쪽이 이긴다 — 두 대가 서로 밀어내며 1분마다 화면이 바뀌던 것). 같은 PC 가 다시 붙은 것 · 앞 연결이 오래 조용하면 바꾼다
+    const device = String(new URL(request.url).searchParams.get('device') || '').slice(0, 64);
+    const otherDesk = kind === 'desktop' && ca?.kind === 'desktop' && !(device && ca.device === device) && this.alive(cur);
+    // 대기로 붙는 경우: 웹은 주체가 이미 있으면 늘 대기. 설치판은 웹이 넘겨받아(claim) 쥐고 있을 때 · 다른 설치판이 송출 중일 때 대기
     // (점검 12) 주체가 없어도, 설치판이 방금(기본 10분 안) 끊긴 방이면 웹은 대기 — 설치판이 다시 붙거나 주인이 넘겨받기를 눌러야
-    const standby = (!!cur && (kind === 'web' || (ca.kind === 'web' && ca.claimed))) || (!cur && kind === 'web' && !!gone);
+    const standby = (!!cur && (kind === 'web' || (ca.kind === 'web' && ca.claimed) || otherDesk)) || (!cur && kind === 'web' && !!gone);
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, ['source']);
-    server.serializeAttachment({ role: 'source', kind, owner: who.role === 'owner', cred: who.cred, since: Date.now(), app: '', lang: 'ko', outputs: [], caps: {}, standby, claimed: false });
+    server.serializeAttachment({ role: 'source', kind, owner: who.role === 'owner', cred: who.cred, since: Date.now(), app: '', lang: 'ko', outputs: [], caps: {}, standby, claimed: false, device });
     if (standby) {
       send(server, { t: 'ready', v: PROTOCOL, viewers: this.viewers().length, standby: true, active: cur ? this.who(cur) : { source: 'desktop', app: gone.app || '', since: 0, claimed: false, away: true, goneAt: gone.at } });
       return new Response(null, { status: 101, webSocket: client });
@@ -87,6 +91,13 @@ export class ChurchRoom extends DurableObject {
     send(server, { t: 'ready', v: PROTOCOL, viewers: this.viewers().length, standby: false });
     if (kind === 'desktop') for (const w of this.standbys()) if (this.att(w).kind === 'web') send(w, { t: 'standby', active: this.who(server) }); // (점검 12) 기다리던 웹에 '설치판이 돌아옴'
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** 송출 주체가 살아 있나: 설치판은 25초마다 ping 을 보낸다(방을 깨우지 않는 자동 답의 시각). 75초 넘게 조용하면 끊긴 줄 모르고 남은 연결 */
+  alive(ws) {
+    let last = this.att(ws).since || 0;
+    try { const t = this.ctx.getWebSocketAutoResponseTimestamp(ws); if (t) last = Math.max(last, +t); } catch { /* 없음 */ }
+    return Date.now() - last < 75_000;
   }
 
   /** 송출 주체가 바뀔 때: 앞 주체의 기억을 비운다 (새 주체가 전부 다시 보낸다) */

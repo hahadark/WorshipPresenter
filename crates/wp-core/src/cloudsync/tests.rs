@@ -231,13 +231,13 @@ fn off_by_default_and_needs_cloud_connection() {
     c.settings.update(|d| d["cloud"] = json!({ "enabled": true, "url": URL, "key": "sample.AbCdEfGhJkMnPqRsTuVwXyZ23", "sync": true }));
     let cf = sync_conf(&c);
     assert!(cf.on && cf.church == "sample");
+    // 점검 3: 동기화는 '송출 연결'(cloud.enabled) 없이도 돈다 → 사무실 PC 는 송출 주체로 붙지 않고 자료만 맞춘다
     c.settings.update(|d| d["cloud"]["enabled"] = json!(false));
-    assert!(!sync_conf(&c).on, "클라우드 연결을 끄면 동기화도 꺼진다");
+    assert!(sync_conf(&c).on, "송출 연결을 꺼도 동기화는 켜져 있다");
+    assert!(!crate::cloud::conf(&c).enabled, "그 PC 는 클라우드에 송출 주체로 붙지 않는다");
+    c.settings.update(|d| d["cloud"]["sync"] = json!(false));
+    assert!(!sync_conf(&c).on);
     drop(c);
-    // 꺼져 있으면 출력 자료는 1단계와 똑같다
-    out_off();
-    let v = json!({ "slide": { "image": "/lib/file?p=C%3A%5CUsers%5Chong%5Ca.png" } });
-    assert_eq!(for_output(v.clone()), v);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -561,7 +561,7 @@ fn output_layer_uses_assets_or_relay_token_without_path() {
     let mut eng = Engine::new(&core, &fake, "sample", URL);
     eng.publish_out();
     let render = json!({ "slide": { "image": url, "bg": "/shared/assets/x.png", "logo": "/media/none.png" }, "audio": { "src": crate::library::file_url(&pics.join("없음.mp3")) } });
-    let out = for_output(render.clone());
+    let out = for_output(&core.lock(), render.clone());
     let s = out["slide"]["image"].as_str().unwrap();
     assert!(s.starts_with("/lib/file?t=") && s.ends_with(".png"), "아직 안 올린 것은 경로 대신 중계 표: {s}");
     leak_free(&out.to_string(), &user);
@@ -572,10 +572,10 @@ fn output_layer_uses_assets_or_relay_token_without_path() {
     let q = relay_query(&json!({ "t": tok }));
     assert_eq!(q["p"], img.to_string_lossy().as_ref());
     assert_eq!(relay_query(&json!({ "t": "모르는표.png" }))["p"], "", "모르는 표는 아무 파일도 아님");
-    assert_eq!(relay_request(&json!({ "path": "/lib/file", "query": { "p": "x" } }))["query"]["p"], "x", "1단계 주소는 그대로");
+    assert_eq!(relay_request(&json!({ "path": "/lib/file", "query": { "p": "C:\\Windows\\a.png" } }))["query"], json!({}), "클라우드에서 경로(p)를 바로 보내는 것은 받지 않는다 (점검 7)");
     // 영상 열쇠('주소#시각')는 가리고, 출력 화면이 돌려보내면 되돌린다
     let vkey = format!("{url}#1795828365000");
-    let out = for_output(json!({ "video": { "key": vkey, "playing": true } }));
+    let out = for_output(&core.lock(), json!({ "video": { "key": vkey, "playing": true } }));
     let vk = out["video"]["key"].as_str().unwrap().to_string();
     assert!(vk.starts_with("vk-") && !out.to_string().contains(&user));
     let back = relay_command(&json!({ "t": "cmd", "cmd": "videoMeta", "args": { "key": vk, "duration": 12.5 } }));
@@ -583,13 +583,125 @@ fn output_layer_uses_assets_or_relay_token_without_path() {
     assert_eq!(relay_command(&json!({ "args": { "key": "v1" } }))["args"]["key"], "v1");
     // 동기화 스레드가 올리면 → 자산 주소
     assert!(eng.serve_output_wants());
-    let out = for_output(render.clone());
+    let out = for_output(&core.lock(), render.clone());
     let s = out["slide"]["image"].as_str().unwrap();
     assert!(s.starts_with("/api/v1/assets/") && s.contains("?fallback=%2Flib%2Ffile%3Ft%3D") && s.ends_with(".png"), "올린 것은 자산 주소 + 중계 주소(fallback, 경로 대신 표): {s}");
     leak_free(&out.to_string(), &user);
-    out_off();
-    assert_eq!(for_output(render.clone()), render, "끄면 그대로");
+    // 웹 편집기가 가린 주소째 돌려보내면 원래 주소로 (자산 주소 + fallback 도)
+    assert_eq!(unmask(&out)["slide"]["image"], url.as_str());
     drop(eng);
+    drop(core);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 점검 7: 동기화를 끄고 클라우드 연결만 켜도 출력 · 리모컨 · 편집기 자료에 PC 경로 · 사용자 이름이 가지 않는다
+#[test]
+fn output_layer_masks_paths_even_without_sync() {
+    let _serial = SERIAL.lock();
+    out_off();
+    let (core, dir) = temp_core("nosync");
+    let user = format!("윈도사용자-{}", short_id("u"));
+    let img = dir.join("Users").join(&user).join("a.png");
+    std::fs::create_dir_all(img.parent().unwrap()).unwrap();
+    std::fs::write(&img, b"png").unwrap();
+    let url = crate::library::file_url(&img);
+    let raw = img.to_string_lossy().to_string();
+    let v = json!({ "slide": { "image": url, "bg": raw }, "video": { "key": format!("{url}#123") }, "items": [{ "image": url }] });
+    let out = for_output(&core.lock(), v.clone());
+    leak_free(&out.to_string(), &user);
+    assert!(out["slide"]["image"].as_str().unwrap().starts_with("/lib/file?t="));
+    assert!(out["video"]["key"].as_str().unwrap().starts_with("vk-"));
+    assert!(OUT.lock().want.is_empty(), "동기화가 꺼져 있으면 올리기 줄에 넣지 않는다");
+    // 중계 · 되돌리기는 그대로 된다
+    let tok = &out["slide"]["image"].as_str().unwrap()["/lib/file?t=".len()..];
+    assert_eq!(relay_query(&json!({ "t": tok }))["p"], raw.as_str());
+    assert_eq!(unmask(&out)["items"][0]["image"], url.as_str());
+    assert_eq!(unmask(&out)["slide"]["bg"], raw.as_str());
+    drop(core);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// 점검 2 · 22: 클라우드 문서에 이 PC 의 아무 경로를 적어도 설치판이 받아 두거나 올리지 않는다. 경계 밖 파일 · UNC 는 열지도 않는다
+#[test]
+fn cloud_doc_cannot_pull_files_from_this_pc() {
+    let _serial = SERIAL.lock();
+    let (core, dir) = temp_core("leak");
+    // 자료 폴더(경계) 밖의 '교인 명부'
+    let outside = std::env::temp_dir().join(format!("wp-cloudsync-outside-{}", short_id("o")));
+    std::fs::create_dir_all(&outside).unwrap();
+    let secret = outside.join("교인명부.pdf");
+    std::fs::write(&secret, b"%PDF secret").unwrap();
+    let sp = secret.to_string_lossy().to_string();
+    save_cue(&core, &cue("c1", "주일", vec![]));
+    let fake = Fake::default();
+    let mut eng = Engine::new(&core, &fake, "sample", URL);
+    eng.tick().unwrap();
+    // 편집 권한이 있는 누군가가 클라우드 문서에 경로를 적음
+    let unc = "\\\\wp-no-such-host.invalid\\share\\a.png";
+    fake.web_put("cue", "c1", json!({ "id": "c1", "name": "주일", "items": [
+        { "id": "a", "type": "pdf", "image": sp },
+        { "id": "b", "type": "image", "image": crate::library::file_url(&secret) },
+        { "id": "c", "type": "image", "image": format!("file:///{}", sp.replace('\\', "/")) },
+        { "id": "d", "type": "image", "image": unc },
+        { "id": "e", "type": "text", "body": "글은 그대로", "bg": format!("url(\"{}\")", crate::library::file_url(&secret)) },
+    ] }));
+    eng.tick().unwrap();
+    let items = core.lock().store.get_cue("c1").unwrap().items;
+    for (i, it) in items.iter().enumerate().take(4) {
+        assert_eq!(it["image"], "", "{i}: 날 경로는 버린다");
+    }
+    assert_eq!(items[4]["body"], "글은 그대로");
+    assert!(!items[4]["bg"].as_str().unwrap().contains("/lib/file?p="));
+    assert!(eng.report.dropped >= 5, "{}", eng.report.dropped);
+    // 이 PC 에서 경계 밖 파일을 가리키는 순서를 만들어도 (설치판 자료에 이미 있던 경우) 올리지 않는다 — 가림표만
+    let mut c = core.lock().store.get_cue("c1").unwrap();
+    c.items.push(json!({ "id": "f", "type": "image", "image": crate::library::file_url(&secret) }));
+    save_cue(&core, &c);
+    eng.tick().unwrap();
+    assert_eq!(fake.uploads.get(), 0, "경계 밖 파일은 올리지 않는다");
+    assert!(!fake.all_text().contains("secret") && !fake.all_text().contains("교인명부"));
+    assert!(fake.get("cue", "c1").unwrap().payload.unwrap()["items"][5]["image"].as_str().unwrap().starts_with("wp-local:"));
+    // 출력 한 겹도 경계 밖은 올리기 줄에 넣지 않고 표만
+    let out = for_output(&core.lock(), json!({ "slide": { "image": crate::library::file_url(&secret) } }));
+    assert!(out["slide"]["image"].as_str().unwrap().starts_with("/lib/file?t="));
+    assert!(!eng.serve_output_wants(), "경계 밖은 올리지 않음");
+    // 경계 밖 UNC 는 파일 시스템을 건드리지 않고 거절 (SMB 로 붙지 않음)
+    let r = roots_of(&core.lock());
+    let t0 = Instant::now();
+    assert!(allowed(&r, Path::new(unc)).is_none() && unc_blocked(&core.lock(), unc));
+    assert!(t0.elapsed() < Duration::from_millis(300), "UNC 를 열어 보지 않았다 ({:?})", t0.elapsed());
+    assert!(!lexically_inside(&r, &format!("{}\\..\\..\\x.png", dir.to_string_lossy())), "'..' 로 경계를 넘지 못함");
+    // 등록한 그림 폴더 · 끌어다 놓은 파일은 경계 안
+    let pics = outside.join("그림");
+    std::fs::create_dir_all(&pics).unwrap();
+    std::fs::write(pics.join("a.png"), b"png").unwrap();
+    core.lock().settings.update(|d| d["imageFolders"] = json!([{ "name": "그림", "path": pics.to_string_lossy() }]));
+    let r = roots_of(&core.lock());
+    assert!(allowed(&r, &pics.join("a.png")).is_some());
+    assert!(allowed(&r, &secret).is_none());
+    core.lock().settings.update(|d| d["droppedFiles"] = json!([sp.clone()]));
+    assert!(allowed(&roots_of(&core.lock()), &secret).is_some(), "끌어다 놓은 파일은 경계 안");
+    drop(eng);
+    drop(core);
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(outside);
+}
+
+/// 점검 3: 설치판이 대기 · 송출을 가리는 글 · PC 지문(원문 없음)
+#[test]
+fn desktop_standby_messages_and_device_id() {
+    use crate::cloud::standby_of;
+    assert_eq!(standby_of(&json!({ "t": "ready", "v": 1, "standby": true })), Some(true));
+    assert_eq!(standby_of(&json!({ "t": "ready", "v": 1 })), Some(false));
+    assert_eq!(standby_of(&json!({ "t": "standby" })), Some(true));
+    assert_eq!(standby_of(&json!({ "t": "active", "claimed": false })), Some(false));
+    assert_eq!(standby_of(&json!({ "t": "sync" })), None);
+    let (core, dir) = temp_core("device");
+    let d = crate::cloud::device_id(&core.lock());
+    assert_eq!(d.len(), 16);
+    assert!(d.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_eq!(d, crate::cloud::device_id(&core.lock()), "같은 PC · 같은 자료 폴더면 같은 지문");
+    assert!(!d.contains(&crate::sync::hostname().to_lowercase()) || crate::sync::hostname().is_empty());
     drop(core);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -842,7 +954,7 @@ fn e2e_local_cloud() {
     // 5) 출력 자료에 PC 경로가 없다
     let out = {
         let c = core.lock();
-        for_output(c.output_payload("main")).to_string() + &for_output(c.stage_payload()).to_string()
+        for_output(&c, c.output_payload("main")).to_string() + &for_output(&c, c.stage_payload()).to_string()
     };
     leak_free(&out, if user.len() >= 3 { &user } else { "\u{0}없음" });
     // 6) 올린 파일을 자산 길로 다시 읽을 수 있다
@@ -886,6 +998,8 @@ fn e2e_local_cloud() {
     };
     println!("나눠 올리기 {size} 바이트 {:?} → {id}", t0.elapsed());
     assert_eq!(api.asset_find(&sha).unwrap().as_deref(), Some(id.as_str()));
+    let (_, info) = web.call("GET", &format!("/api/v1/assets?sha256={sha}"), None, None);
+    assert_eq!(info["asset"]["verified"], true, "끝낼 때 sha256 을 셌다 (점검 14, ASSETS_VERIFY_MAX)");
     let whole = std::fs::read(&big).unwrap();
     for (a, b) in [(0u64, 99u64), (50_000_000, 50_000_099), (size - 100, size - 1)] {
         let mut r = web.agent.get(format!("{url}/api/v1/assets/{id}")).header("authorization", &format!("Bearer {key}")).header("range", &format!("bytes={a}-{b}")).call().unwrap();

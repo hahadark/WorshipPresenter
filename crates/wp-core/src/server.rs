@@ -93,6 +93,8 @@ fn allowed_lib_file(core: &crate::core::Core, p: &str) -> Option<PathBuf> {
     if !candidate.is_absolute() || p.contains('\0') {
         return None;
     }
+    #[cfg(not(target_arch = "wasm32"))] // 브라우저(wasm)에는 파일 시스템 · UNC 가 없다
+    if crate::cloudsync::unc_blocked(core, p) { return None; } // 등록한 폴더 밖 UNC(\\서버\공유)는 열지 않음 — SMB · NTLM (웹판 점검 22)
     let f = std::fs::canonicalize(&candidate).ok()?;
     if !f.is_file() || !(crate::library::is_image(&f) || crate::library::is_audio(&f) || crate::library::is_video(&f)) {
         return None;

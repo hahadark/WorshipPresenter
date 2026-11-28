@@ -36,7 +36,7 @@ pub fn section(ui: &mut egui::Ui, core: &Shared) {
     let st = wp_core::cloudsync::status();
     ui.horizontal(|ui| {
         let (mark, text) = if !cf.on {
-            ("info", t("클라우드 연결을 켜고 주소 · 연결 열쇠를 넣으면 시작합니다", "Starts once the cloud connection is on with an address and key"))
+            ("info", t("위에 클라우드 주소 · 연결 열쇠를 넣으면 시작합니다 (송출 화면 켜기와는 따로 — 사무실 PC 는 동기화만 켜세요)", "Starts once the cloud address and key are entered above (separate from sending — on an office PC turn on sync only)"))
         } else {
             match st.state.as_str() {
                 "ok" => ("ok", t("맞춤", "In sync")),
