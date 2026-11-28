@@ -516,7 +516,7 @@ fn view_command(core: &Shared, m: &Value) {
     let key = m["args"]["key"].as_str().unwrap_or("");
     let d = m["args"]["duration"].as_f64();
     match m["cmd"].as_str() {
-        Some("videoMeta") => core.lock().video_meta(key, d),
+        Some("videoMeta") => core.lock().video_meta_relayed(key, d), // 클라우드를 거쳐 온 길이 — 이 PC 출력의 길이를 바꾸지 못함 (점검 17번)
         Some("videoEnded") => core.lock().video_ended(key, d),
         _ => {}
     }

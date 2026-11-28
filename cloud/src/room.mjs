@@ -338,18 +338,22 @@ export class ChurchRoom extends DurableObject {
     const v = this.liveVideo();
     if (!v || v.key !== key) return json({ ok: true, result: null }); // 지금 영상이 아니면 버림 (늦게 온 옛 알림 포함)
     if (!this.videoSeen || this.videoSeen.key !== key) this.videoSeen = { key, reports: new Map(), ended: false };
+    // 세 번째 확인(11/29): 화면이 알린 길이를 그대로 송출 주체에 넘기면 코어가 그것을 기억해 render 길이로 실었다(짧게 알려 일찍 넘김 · 길게 알려 멈춤).
+    // 이제 화면(연결)마다 하나씩 모은 값의 가운데(둘이면 긴 쪽 — 일찍 넘기지 않게)만, 바뀔 때만 넘긴다. 코어는 이 PC 출력이 잰 길이가 있으면 이것을 무시한다
+    const agreed = () => { const l = [...this.videoSeen.reports.values()].sort((x, y) => x - y); return l.length ? l[Math.floor(l.length / 2)] : 0; };
+    const src = this.source();
     if (m.cmd === 'videoMeta') {
       if (duration > 0 && (this.videoSeen.reports.has(from) || this.videoSeen.reports.size < 64)) this.videoSeen.reports.set(from, Math.min(duration, 6 * 3600));
-    } else if (m.cmd === 'videoEnded') {
-      const pos = (Number(v.offset) || 0) + (v.playing ? ((Number(v.now) || 0) - (Number(v.at) || 0) + v.age) / 1000 : 0);
-      const list = [...this.videoSeen.reports.values()].sort((x, y) => x - y);
-      const told = Number(v.duration) > 0 ? Number(v.duration) : list.length ? list[Math.floor((list.length - 1) / 2)] : (duration || 0);
-      const need = Math.max(1, told - 2);
-      if (this.videoSeen.ended || !v.playing || pos < need) return json({ ok: true, result: null });
-      this.videoSeen.ended = true;
+      const d = agreed();
+      if (d > 0 && d !== this.videoSeen.sent) { this.videoSeen.sent = d; if (src) send(src, { t: 'cmd', cmd: 'videoMeta', args: { key, duration: d } }); }
+      return json({ ok: true, result: null });
     }
-    const src = this.source();
-    if (src) send(src, { t: 'cmd', cmd: m.cmd, args: { key, duration } });
+    // videoEnded: 송출 주체가 아는 길이(render video.duration) → 없으면 모은 값. 끝남에 실린 길이는 믿지 않는다
+    const pos = (Number(v.offset) || 0) + (v.playing ? ((Number(v.now) || 0) - (Number(v.at) || 0) + v.age) / 1000 : 0);
+    const told = Number(v.duration) > 0 ? Number(v.duration) : agreed();
+    if (this.videoSeen.ended || !v.playing || !(told > 0) || pos < Math.max(1, told - 2)) return json({ ok: true, result: null });
+    this.videoSeen.ended = true;
+    if (src) send(src, { t: 'cmd', cmd: 'videoEnded', args: { key, duration: told } });
     return json({ ok: true, result: null });
   }
 

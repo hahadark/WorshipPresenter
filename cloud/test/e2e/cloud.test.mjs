@@ -86,7 +86,9 @@ test('설치판 → 여러 화면 동시 중계 · 새로 붙은 화면은 지�
   const T = Date.now();
   bridge.send({ t: 'render', client: 'main', data: { ...render(3), video: { key: 'k', playing: true, offset: 5, at: T, now: T } } });
   for (const v of views) await v.next('render');
+  views[0].send({ t: 'cmd', cmd: 'videoMeta', args: { key: 'k', duration: 3 } }); // 길이를 먼저 알림 (끝남에 실린 길이는 믿지 않음 — 17번 세 번째 확인)
   views[0].send({ t: 'cmd', cmd: 'videoEnded', args: { key: 'k', duration: 3 } });
+  assert.equal((await bridge.next('cmd')).cmd, 'videoMeta');
   const cmd = await bridge.next('cmd');
   assert.deepEqual([cmd.cmd, cmd.args.key, cmd.args.duration], ['videoEnded', 'k', 3]);
   views[0].send({ t: 'cmd', cmd: 'clearAll', args: {} });

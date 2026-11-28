@@ -18,6 +18,8 @@ pub struct TrackB {
     pub video: Option<Video>,
     /// 출력 화면이 확인한 파일별 길이(초). 사용자 자료에는 저장하지 않는다.
     pub video_lengths: std::collections::HashMap<String, f64>,
+    /// 이 PC 의 출력(설치판 창 · 내부망 · 같은 브라우저 탭)이 알려 준 길이의 파일 — 클라우드를 거쳐 온 길이는 이것을 바꾸지 못한다 (점검 17번 세 번째 확인)
+    pub video_trusted: std::collections::HashSet<String>,
     pub undo: Undo,
     pub fired: Vec<String>,
     /// 영상 키를 만든 LIVE version (같은 슬라이드면 이어서)
@@ -190,12 +192,23 @@ impl Core {
         }).unwrap_or(Value::Null)
     }
     /// 현재 영상 키와 일치하는 유한한 양수 길이만 기억한다. 늦게 도착한 이전 영상 알림은 무시한다.
+    /// 이 PC 의 출력(설치판 창 · 내부망 · 같은 브라우저 탭)이 알린 길이 — 믿는다
     pub fn video_meta(&mut self, key: &str, duration: Option<f64>) {
+        self.video_meta_from(key, duration, true);
+    }
+    /// 클라우드 중계실을 거쳐 온 길이 (중계실이 화면마다 하나씩 모아 정한 값). 이 PC 의 출력이 알린 길이가 있으면 바꾸지 못한다 —
+    /// 출력 열쇠만 가진 사람이 짧은 길이로 영상을 일찍 넘기거나 긴 길이로 자동 넘김을 멈추지 못하게 (점검 17번 세 번째 확인)
+    pub fn video_meta_relayed(&mut self, key: &str, duration: Option<f64>) {
+        self.video_meta_from(key, duration, false);
+    }
+    fn video_meta_from(&mut self, key: &str, duration: Option<f64>, trusted: bool) {
         let Some(duration) = duration.filter(|d| d.is_finite() && *d > 0.0) else { return };
         if !self.b.video.as_ref().is_some_and(|v| v.key == key) { return; }
         let Some(url) = self.pres.live.as_ref().and_then(|l| l.deck.slides.get(l.deck.index))
-            .filter(|s| s["kind"] == "video").and_then(|s| s["image"].as_str()).filter(|s| !s.is_empty()) else { return };
-        self.b.video_lengths.insert(url.to_owned(), duration);
+            .filter(|s| s["kind"] == "video").and_then(|s| s["image"].as_str()).filter(|s| !s.is_empty()).map(str::to_owned) else { return };
+        if !trusted && self.b.video_trusted.contains(&url) { return; }
+        if trusted { self.b.video_trusted.insert(url.clone()); }
+        self.b.video_lengths.insert(url, duration);
         self.emit(Ev::Ui);
     }
     pub fn video_duration(&self, url: &str) -> Option<f64> {
@@ -212,11 +225,15 @@ impl Core {
     /// 출력 화면이 알리는 '영상 끝남' → 끝나면(endAction): hold 그대로 · black 글자 숨김 · next 다음 슬라이드
     /// duration: 출력 화면이 잰 영상 길이(초). 끝난 자리를 기억해 둬야 다른 출력이 처음으로 돌아가지 않는다 (Electron 과 같게)
     pub fn video_ended(&mut self, key: &str, duration: Option<f64>) {
+        let known = self.pres.live.as_ref().and_then(|l| l.deck.slides.get(l.deck.index))
+            .filter(|s| s["kind"] == "video").and_then(|s| s["image"].as_str()).and_then(|u| self.video_duration(u));
         let Some(v) = self.b.video.as_mut() else { return };
         if v.key != key || v.ended {
             return;
         }
         let pos = v.position();
+        // 길이는 기억한 것(출력이 알려 준 것)을 먼저 — 알림에 실린 길이는 기억한 것이 없을 때만 (점검 17번 세 번째 확인: 짧은 길이를 실어 일찍 넘기지 못하게)
+        let duration = known.or(duration);
         // 코어 시계로는 아직 한참 남았는데 '끝남' 이 오면 (캐시된 다른 파일 · 어긋난 출력) 믿지 않는다
         if let Some(d) = duration.filter(|d| *d > 0.0) {
             if v.playing && pos + 3.0 < d {

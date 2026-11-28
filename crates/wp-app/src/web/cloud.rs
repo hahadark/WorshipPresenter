@@ -384,7 +384,7 @@ fn on_message(m: Value) {
             with(|b| {
                 let mut c = b.core.lock();
                 match m["cmd"].as_str() {
-                    Some("videoMeta") => c.video_meta(&key, dur),
+                    Some("videoMeta") => c.video_meta_relayed(&key, dur), // 클라우드 출력의 길이 (중계실이 화면마다 모아 정한 값) — 점검 17번
                     Some("videoEnded") => c.video_ended(&key, dur),
                     _ => {}
                 }
