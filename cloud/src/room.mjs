@@ -39,7 +39,7 @@ export class ChurchRoom extends DurableObject {
     const url = new URL(request.url);
     const path = url.pathname;
     const who = { role: request.headers.get('x-wp-role') || '', cred: request.headers.get('x-wp-cred') || '', exp: Number(request.headers.get('x-wp-exp')) || 0 };
-    if (path === '/bridge') return this.acceptSource(request, who);
+    if (path === '/bridge') return this.acceptSource(request, who, await this.deskGone());
     if (path === '/events') return this.acceptViewer(request, url, who);
     if (path === '/internal/revoke') return this.revoke(url.searchParams.get('cred') || '');
     if (path.startsWith('/rtc/')) return signal.roomFetch(this, request, url, who);
@@ -52,7 +52,14 @@ export class ChurchRoom extends DurableObject {
   }
 
   // ---------- 붙기 ----------
-  acceptSource(request, who) {
+  /** (점검 12) 설치판 주체가 끊긴 때 — 잠들었다 깨도 남게 작은 값 하나만 저장한다 (예배 자료가 아님). 그 안이면 웹은 저절로 주체가 되지 않는다 */
+  async deskGone() {
+    const grace = Number(this.env?.DESKTOP_GRACE_MS ?? 600_000);
+    const g = await this.ctx.storage.get('deskGone').catch(() => null);
+    return g && Date.now() - g.at < grace ? g : null;
+  }
+
+  acceptSource(request, who, gone = null) {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return fail(426, 'WebSocket 으로 연결하세요.');
     // 송출 주체 겹침 (3단계): 설치판 열쇠(Bearer) = desktop, 주인 쿠키 = web (웹 조작 화면)
     const kind = who.role === 'bridge' ? 'desktop' : 'web';
@@ -63,12 +70,13 @@ export class ChurchRoom extends DurableObject {
     const device = String(new URL(request.url).searchParams.get('device') || '').slice(0, 64);
     const otherDesk = kind === 'desktop' && ca?.kind === 'desktop' && !(device && ca.device === device) && this.alive(cur);
     // 대기로 붙는 경우: 웹은 주체가 이미 있으면 늘 대기. 설치판은 웹이 넘겨받아(claim) 쥐고 있을 때 · 다른 설치판이 송출 중일 때 대기
-    const standby = !!cur && (kind === 'web' || (ca.kind === 'web' && ca.claimed) || otherDesk);
+    // (점검 12) 주체가 없어도, 설치판이 방금(기본 10분 안) 끊긴 방이면 웹은 대기 — 설치판이 다시 붙거나 주인이 넘겨받기를 눌러야
+    const standby = (!!cur && (kind === 'web' || (ca.kind === 'web' && ca.claimed) || otherDesk)) || (!cur && kind === 'web' && !!gone);
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, ['source']);
     server.serializeAttachment({ role: 'source', kind, owner: who.role === 'owner', cred: who.cred, since: Date.now(), app: '', lang: 'ko', outputs: [], caps: {}, standby, claimed: false, device });
     if (standby) {
-      send(server, { t: 'ready', v: PROTOCOL, viewers: this.viewers().length, standby: true, active: this.who(cur) });
+      send(server, { t: 'ready', v: PROTOCOL, viewers: this.viewers().length, standby: true, active: cur ? this.who(cur) : { source: 'desktop', app: gone.app || '', since: 0, claimed: false, away: true, goneAt: gone.at } });
       return new Response(null, { status: 101, webSocket: client });
     }
     // 주체가 된다: 같은 종류의 옛 연결은 끊고(끊긴 줄 모르고 남은 옛 연결이 막지 않게), 웹 주체는 설치판에게 대기로 내려간다
@@ -81,6 +89,7 @@ export class ChurchRoom extends DurableObject {
     }
     this.takeOver();
     send(server, { t: 'ready', v: PROTOCOL, viewers: this.viewers().length, standby: false });
+    if (kind === 'desktop') for (const w of this.standbys()) if (this.att(w).kind === 'web') send(w, { t: 'standby', active: this.who(server) }); // (점검 12) 기다리던 웹에 '설치판이 돌아옴'
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -124,6 +133,7 @@ export class ChurchRoom extends DurableObject {
       else this.demote(cur, ws);
     }
     this.promote(ws, true);
+    this.ctx.storage.delete('deskGone').catch(() => {}); // (점검 12) 주인이 직접 넘겨받았다 — 이 웹이 새로 고쳐도 다시 묻지 않게
   }
   /** 넘겨받은 웹이 돌려준다: 대기 중인 설치판이 있으면 그것을 주체로, 없으면 넘겨받음 표시만 지운다 */
   release(ws) {
@@ -269,6 +279,7 @@ export class ChurchRoom extends DurableObject {
       // 주체가 떠났는데 대기 중인 설치판이 있으면 그것이 주체가 된다 (설치판이 기본 주체). 대기 중인 웹은 저절로 올라가지 않는다
       const desk = this.standbys().find(x => this.att(x).kind === 'desktop');
       if (desk) { this.promote(desk, false); return; }
+      if (a.kind === 'desktop') await this.ctx.storage.put('deskGone', { at: Date.now(), app: a.app || '' }).catch(() => {}); // (점검 12)
       this.failPending(503, OFFLINE);
       for (const v of this.viewers()) send(v, { t: 'status', online: false });
     } else {
