@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(here, '..', 'client', 'offline', 'sw.js'), 'utf8');
@@ -20,7 +21,9 @@ class FakeCache {
   async keys() { return [...this.m.keys()].map(u => ({ url: u })); }
 }
 
-function load({ version = 'v1', precache = ['/control/wp-app.js', '/outputs/output.js'], active = false, net } = {}) {
+function load({ version = 'v1', precache = ['/control/wp-app.js', '/outputs/output.js'], active = false, net, hashes } = {}) {
+  // 판의 파일 지문 (assets.mjs 가 채우는 것) — 시험의 가짜 인터넷은 본문으로 경로 글을 준다
+  hashes = hashes || Object.fromEntries(precache.map(u => [u, createHash('sha256').update(u).digest('hex')]));
   const store = new Map();
   const caches = {
     async open(n) { if (!store.has(n)) store.set(n, new FakeCache()); return store.get(n); },
@@ -41,8 +44,8 @@ function load({ version = 'v1', precache = ['/control/wp-app.js', '/outputs/outp
     calls.push('fetch ' + url.pathname + url.search);
     return net(url, req, init);
   };
-  const code = SRC.replace("'__WP_VERSION__'", JSON.stringify(version)).replace('= __WP_PRECACHE__;', '= ' + JSON.stringify(precache) + ';');
-  vm.runInNewContext(code, { self, caches, fetch, Response, Request, Headers, URL, AbortController, Blob, Set, Map, Promise, setTimeout, clearTimeout, console, Array });
+  const code = SRC.replace("'__WP_VERSION__'", JSON.stringify(version)).replace('= __WP_PRECACHE__;', '= ' + JSON.stringify(precache) + ';').replace('= __WP_HASHES__;', '= ' + JSON.stringify(hashes) + ';');
+  vm.runInNewContext(code, { self, caches, fetch, crypto: globalThis.crypto, Response, Request, Headers, URL, AbortController, Blob, Uint8Array, Set, Map, Promise, setTimeout, clearTimeout, console, Array });
   const fire = async (type, ev = {}) => {
     let waited = null, responded = null;
     const e = { ...ev, waitUntil: p => { waited = p; }, respondWith: p => { responded = p; } };
@@ -134,14 +137,31 @@ test('교회 그림은 담고 · 영상 Range 와 자료 API 는 손대지 않�
   assert.equal(await css.text(), 'css');
 });
 
-test('나가기(POST /auth/logout): 담아 둔 페이지 · 교회 파일 · 앱 껍데기를 지움 (점검 1번 덧붙임 — 끼워 넣은 가짜 스크립트가 남지 않게)', async () => {
-  const sw = load({ net: () => basic(html()) });
+test('나가기(POST /auth/logout): 페이지 · 교회 파일은 지우고, 앱 껍데기는 이 판의 지문대로 남김 — 끼워 넣은 것 · 다른 판은 지움 (점검 1 · N2)', async () => {
+  let online = true;
+  const sw = load({ net: (u) => (!online ? down() : basic(u.pathname.endsWith('/') ? html() : ok(u.pathname))) });
   await sw.fire('install');
   await (await sw.caches.open('wp-files-v1')).put('/api/v1/assets/a', ok());
+  // 누가 껍데기 캐시에 가짜를 끼워 넣음 + 모르는 파일 + 다른 판의 껍데기
+  const shell = await sw.caches.open('wp-shell-v1');
+  await shell.put('/outputs/output.js', ok('/*evil*/'));
+  await shell.put('/evil.js', ok('/*evil*/'));
+  await (await sw.caches.open('wp-shell-old')).put('/control/wp-app.js', ok('old'));
   const r = await sw.fire('fetch', { request: sw.request('/auth/logout', { method: 'POST' }) });
   assert.equal(r, undefined, '요청은 그대로 보냄');
   assert.ok(!sw.store.has('wp-pages-v1') && !sw.store.has('wp-files-v1'));
-  assert.ok(!sw.store.has('wp-shell-v1'), '껍데기도 지움 (다음에 열 때 받는 대로 다시 담음)');
+  assert.ok(sw.store.has('wp-shell-v1'), '이 판의 껍데기는 남김 (오프라인 준비)');
+  assert.ok(!sw.store.has('wp-shell-old'), '다른 판의 껍데기는 지움 (지문을 모름)');
+  const c = sw.store.get('wp-shell-v1');
+  assert.equal(await (await c.match('/control/wp-app.js')).text(), '/control/wp-app.js', '맞는 것은 그대로');
+  assert.equal(await (await c.match('/outputs/output.js')).text(), '/outputs/output.js', '끼워 넣은 것은 지우고 다시 받음');
+  assert.equal(await c.match('/evil.js'), undefined, '모르는 것은 지움');
+  // 인터넷이 없을 때 나가면: 가짜는 지우고 빠진 채로 둔다 (열 때 받는 대로 다시 담음)
+  await shell.put('/outputs/output.js', ok('/*evil*/'));
+  online = false;
+  await sw.fire('fetch', { request: sw.request('/auth/logout', { method: 'POST' }) });
+  assert.equal(await sw.store.get('wp-shell-v1').match('/outputs/output.js'), undefined);
+  assert.ok(await sw.store.get('wp-shell-v1').match('/control/wp-app.js'));
 });
 
 test('조작 화면 페이지에만 offline.js (둘러보기 · 로그인 전은 아님)', async () => {

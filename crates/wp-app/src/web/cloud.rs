@@ -173,6 +173,11 @@ fn recently_standby() -> bool {
 
 /// 같은 브라우저 출력 탭에 보내도 되는가: 주체면 예, 대기면 아니오, 끊김(잇는 중 · 꺼짐)이면 최근에 대기가 아니었을 때만
 pub fn local_ok() -> bool {
+    // 점검 4 덜 고쳐짐: 송출 권한이 없는 로그인(사람 편집자 · 보기만)은 클라우드 송출 주체가 될 수 없으니 같은 브라우저 출력 탭에도 보내지 않는다.
+    // 로그인 없이 내 PC 에서 띄운 시험 화면(tools/web/serve.js)은 예전처럼 보낸다
+    if authed() && !can("source") {
+        return false;
+    }
     match state() {
         State::Active { .. } => true,
         State::Standby { .. } => false,

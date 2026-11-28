@@ -77,14 +77,17 @@ for (const f of readdirSync(join(cloud, 'client', 'offline'))) if (f.endsWith('.
   const sw = readFileSync(join(cloud, 'client', 'offline', 'sw.js'), 'utf8');
   const h = createHash('sha256').update(sw);
   const urls = [];
+  const hashes = {}; // 판마다 파일 지문 — 로그아웃 때 껍데기 캐시에 끼워 넣은 것을 가려낸다 (sw.js verifyShell)
   for (const p of list) {
     const u = '/' + relative(out, p).split(/[\\/]/).join('/');
     if (u.startsWith('/control/sample/')) continue; // 견본(로그인 없는 시험용)은 담지 않는다
     urls.push(u);
-    h.update(u).update(readFileSync(p));
+    const bytes = readFileSync(p);
+    hashes[u] = createHash('sha256').update(bytes).digest('hex');
+    h.update(u).update(bytes);
   }
   const version = h.digest('hex').slice(0, 12);
-  writeFileSync(join(out, 'sw.js'), sw.replace("'__WP_VERSION__'", JSON.stringify(version)).replace('= __WP_PRECACHE__;', `= ${JSON.stringify(urls)};`));
+  writeFileSync(join(out, 'sw.js'), sw.replace("'__WP_VERSION__'", JSON.stringify(version)).replace('= __WP_PRECACHE__;', `= ${JSON.stringify(urls)};`).replace('= __WP_HASHES__;', `= ${JSON.stringify(hashes)};`));
   writeFileSync(join(out, 'sw-version.json'), JSON.stringify({ version, files: urls.length }) + '\n');
   console.log(`서비스 워커: 판 ${version} · 담을 파일 ${urls.length}개`);
 }

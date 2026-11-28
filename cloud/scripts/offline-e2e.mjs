@@ -545,6 +545,8 @@ async function scenario({ cookie, church, link, bible, update, fake, email }) {
   await until(async () => (await own.ev("!!document.getElementById('logout') && !!window.wpOffline")), 20000);
   const idbCount = () => own.ev(`new Promise(res => { const r = indexedDB.open('wp-offline', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; r.onerror = () => res(-1); })`);
   const before3 = await idbCount();
+  // (점검 1 · N2) 누가 껍데기 캐시에 가짜 스크립트를 끼워 넣었다고 치자 — 로그아웃은 그것을 지우되 진짜 껍데기는 남겨야 한다
+  await own.ev(`(async () => { const k = (await caches.keys()).find(x => x.startsWith('wp-shell-')); const c = await caches.open(k); await c.put('/outputs/output.js', new Response('/*evil*/', { headers: { 'content-type': 'application/javascript' } })); await c.put('/evil-extra.js', new Response('/*evil*/')); return 1; })()`).catch(() => 0);
   if (pendingNow > 0) {
     own.box.accept = false;
     await own.ev("document.getElementById('logout').click(), 1"); await sleep(1500);
@@ -555,10 +557,14 @@ async function scenario({ cookie, church, link, bible, update, fake, email }) {
   }
   await own.ev("document.getElementById('logout').click(), 1");
   await until(async () => /\/login/.test(await own.ev('location.pathname').catch(() => '')), 15000);
-  const after3 = await own.ev(`(async () => { const n = await new Promise(res => { const r = indexedDB.open('wp-offline', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; }); const k = await caches.keys(); const sh = k.find(x => x.startsWith('wp-shell-')); const wasm = sh ? !!(await (await caches.open(sh)).match('/control/wp-app_bg.wasm')) : false; return JSON.stringify({ n, pages: k.includes('wp-pages-v1'), wasm, path: location.pathname }); })()`).then(JSON.parse).catch(e => ({ error: String(e) }));
+  const after3 = await own.ev(`(async () => { const n = await new Promise(res => { const r = indexedDB.open('wp-offline', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; }); const k = await caches.keys(); const sh = k.find(x => x.startsWith('wp-shell-')); const c = sh ? await caches.open(sh) : null; const wasm = c ? !!(await c.match('/control/wp-app_bg.wasm')) : false; const out = c ? await c.match('/outputs/output.js') : null; const outText = out ? (await out.text()).slice(0, 20) : null; const extra = c ? !!(await c.match('/evil-extra.js')) : false; const shells = k.filter(x => x.startsWith('wp-shell-')).length; return JSON.stringify({ n, pages: k.includes('wp-pages-v1'), wasm, outEvil: outText === '/*evil*/', outKept: !!out, extra, shells, path: location.pathname }); })()`).then(JSON.parse).catch(e => ({ error: String(e) }));
   // 점검 2026-11-28 1번 덧붙임: 앱 껍데기도 지운다(끼워 넣은 가짜 스크립트가 남지 않게) — 다음에 열 때 받는 대로 다시 담는다
-  check(pendingNow > 0 ? '로그아웃 확인 → 이 브라우저 보관(못 올린 것 포함) · 앱 껍데기 지움' : '로그아웃 (못 올린 것 없음 → 묻지 않고) → 보관 · 앱 껍데기 지움',
-    after3.n === 0 && !after3.pages && !after3.wasm && before3 > 0 && (pendingNow > 0 || own.dialogs.length === 0), { before: before3, ...after3, dialogs: own.dialogs.length });
+  check(pendingNow > 0 ? '로그아웃 확인 → 이 브라우저 보관(못 올린 것 포함) 지움' : '로그아웃 (못 올린 것 없음 → 묻지 않고) → 보관 지움',
+    after3.n === 0 && !after3.pages && before3 > 0 && (pendingNow > 0 || own.dialogs.length === 0), { before: before3, ...after3, dialogs: own.dialogs.length });
+  // 다시 로그인하기 전에도 오프라인 준비(앱 껍데기)는 남는다 — 판 번호의 파일 지문으로 끼워 넣은 것만 지운다 (N2)
+  let fin = after3;
+  for (let i = 0; i < 40 && !(fin.wasm && !fin.outEvil && !fin.extra); i++) { await sleep(500); fin = await own.ev(`(async () => { const k = await caches.keys(); const sh = k.find(x => x.startsWith('wp-shell-')); const c = sh ? await caches.open(sh) : null; const out = c ? await c.match('/outputs/output.js') : null; return JSON.stringify({ wasm: c ? !!(await c.match('/control/wp-app_bg.wasm')) : false, outEvil: out ? (await out.text()).startsWith('/*evil*/') : false, outKept: !!out, extra: c ? !!(await c.match('/evil-extra.js')) : false }); })()`).then(JSON.parse).catch(() => fin); }
+  check('로그아웃 뒤에도 앱 껍데기(오프라인 준비)는 남음 · 끼워 넣은 가짜는 지워짐 (N2 · 점검 1)', fin.wasm && fin.outKept && !fin.outEvil && !fin.extra, fin);
 
   writeFileSync(join(out, `${tierName}-logs.txt`), [...main.logs, '--- output ---', ...outTab.logs, '--- service worker ---', ...b.swlog].join('\n'));
   try { cv.s.close(); } catch { /* 이미 */ }
@@ -630,6 +636,39 @@ async function standbyScenario({ cookie, church, bridgeKey }) {
   await ctl.shot('standby-away-band');
   try { v.s.close(); } catch { /* 이미 */ }
   b.close();
+
+  // ===== 점검 4 덜 고쳐짐: 송출 권한이 없는 사람 편집자 계정의 조작 화면 =====
+  const login = 'ed' + Date.now().toString(36);
+  const mk = await api(ck, 'POST', '/api/v1/members', { login, role: 'editor', label: '시험 편집자' });
+  const pw = mk.json && mk.json.password;
+  const lr = await fetch(DIRECT + '/auth/member', { method: 'POST', headers: { 'content-type': 'application/json', ...W, 'cf-connecting-ip': ip() }, body: JSON.stringify({ church, login, password: pw }) });
+  check('(준비) 사람 편집자 로그인', lr.status === 200, lr.status);
+  const ed = cookieOf(lr.headers);
+  const desk2 = new WebSocket(DIRECT.replace(/^http/, 'ws') + '/bridge', { headers: { authorization: `Bearer ${bridgeKey}` } });
+  const dq2 = [];
+  desk2.on('message', x => { try { dq2.push(JSON.parse(x.toString())); } catch { /* pong */ } });
+  await new Promise((res, rej) => { desk2.once('open', res); desk2.once('error', rej); });
+  await until(() => dq2.find(m => m.t === 'ready'), 10000);
+  desk2.send(JSON.stringify({ t: 'hello', v: 1, app: '시험 설치판', lang: 'ko', outputs: ['main'], caps: {} }));
+  desk2.send(JSON.stringify({ t: 'render', client: 'main', data: { ...payload, version: (payload?.version || 0) + 2000 } }));
+  const b3 = await browser();
+  const out3 = await b3.tab('output-editor');
+  await out3.setCookies(ed, host);
+  await out3.go(VIA + '/outputs/main');
+  ok = await until(async () => (await out3.ev('document.body.innerText')).includes(line1), 15000);
+  check('(준비) 편집자 브라우저의 출력 탭에 설치판 화면', ok);
+  const ectl = await b3.tab('control-editor');
+  await ectl.go(VIA + '/control/?debug=1');
+  d = await until(async () => { const x = await ectl.dbg(); return x && x.store && x.store.ready ? x : null; }, 60000);
+  check('(준비) 편집자의 조작 화면이 뜸 (송출 주체로 안 붙음)', d && /Off/.test(d.cloud), d && d.cloud);
+  await sleep(2500);
+  ok = (await out3.ev('document.body.innerText')).includes(line1);
+  check('편집자 조작 화면을 열어도 같은 브라우저 출력 탭은 설치판 화면 그대로 (점검 4 덜 고쳐짐)', ok, (await out3.ev('document.body.innerText')).slice(0, 60));
+  await pick(ectl, 5); await ectl.click(...SEND); await sleep(2500);
+  const t3 = await out3.ev('document.body.innerText');
+  check('편집자 조작 화면의 송출은 같은 브라우저 출력 탭에 가지 않음 (점검 4 덜 고쳐짐)', t3.includes(line1) && !t3.includes(line2), t3.slice(0, 60));
+  try { desk2.close(); } catch { /* 이미 */ }
+  b3.close();
 }
 
 let SEED = null;

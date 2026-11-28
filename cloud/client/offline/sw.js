@@ -16,6 +16,7 @@
 'use strict';
 const VERSION = '__WP_VERSION__';
 const PRECACHE = __WP_PRECACHE__;
+const HASHES = __WP_HASHES__; // 경로 → sha256 (이 판의 파일 지문 — assets.mjs)
 const SHELL = 'wp-shell-' + VERSION;
 const PAGES = 'wp-pages-v1';
 const FILES = 'wp-files-v1';
@@ -106,6 +107,7 @@ self.addEventListener('message', (e) => {
   if (m.t === 'skipWaiting') self.skipWaiting();
   else if (m.t === 'version' && e.ports && e.ports[0]) e.ports[0].postMessage({ version: VERSION, files: PRECACHE.length, progress: PROGRESS });
   else if (m.t === 'forget') e.waitUntil(forget());
+  else if (m.t === 'refill') e.waitUntil(verifyShell(SHELL)); // 지금 판이 로그아웃 정리를 하며 기다리는 새 판에게 — 제 껍데기를 다시 맞추라고
 });
 
 self.addEventListener('fetch', (e) => {
@@ -124,12 +126,38 @@ self.addEventListener('fetch', (e) => {
   }
 });
 
-/** 나가기: 페이지 · 교회 파일 + 앱 껍데기도 지운다 (점검 1번 덧붙임 — 껍데기 캐시에 끼워 넣은 가짜 스크립트가 로그아웃 뒤에도 남던 것).
- *  껍데기는 다음에 열 때 받는 대로 다시 담는다 (shell() — 한 번 열면 다시 오프라인으로 뜬다) */
-function forget() {
-  // 기다리는 새 판이 담아 둔 껍데기(wp-shell-<새 판>)도 같이 — 판 이름과 상관없이 모두
-  return caches.keys().then(keys => Promise.all([caches.delete(PAGES), caches.delete(FILES), ...keys.filter(k => k.startsWith('wp-shell-')).map(k => caches.delete(k))]));
+/** 나가기: 이 브라우저의 교회 자료(담아 둔 페이지 · 교회 파일)를 지운다.
+ *  앱 껍데기(공개 코드)는 남겨 오프라인 준비가 사라지지 않게 한다 (점검 N2) — 다만 점검 1번 덧붙임의 까닭(껍데기 캐시에 끼워 넣은
+ *  가짜 스크립트가 로그아웃 뒤에도 남음)을 막으려고, 판 번호로 다룬다:
+ *   - 이 판(SHELL): 담긴 것마다 이 판의 파일 지문(HASHES)과 맞춰 보고, 다르거나 모르는 것은 지우고, 빠진 것은 다시 받는다
+ *   - 다른 판(옛 판 · 기다리는 새 판)의 껍데기: 이 워커는 그 지문을 모르므로 지운다. 기다리는 새 판에게는 제 것을 다시 맞추라고 알린다 */
+async function forget() {
+  const keys = await caches.keys();
+  await Promise.all([caches.delete(PAGES), caches.delete(FILES), ...keys.filter(k => k.startsWith('wp-shell-') && k !== SHELL).map(k => caches.delete(k))]);
+  await verifyShell(SHELL).catch(() => {});
+  try { if (self.registration.waiting) self.registration.waiting.postMessage({ t: 'refill' }); } catch (e) { /* 없음 */ }
 }
+
+/** 껍데기 캐시를 이 판의 지문대로 맞춘다: 다르거나 모르는 것은 지우고, 빠진 것은 다시 받는다(인터넷이 없으면 다음에) */
+async function verifyShell(name) {
+  const cache = await caches.open(name);
+  const have = new Set();
+  for (const req of await cache.keys()) {
+    const path = new URL(req.url).pathname;
+    const want = HASHES[path];
+    let ok = false;
+    if (want) {
+      const res = await cache.match(req);
+      const got = res ? hex(await crypto.subtle.digest('SHA-256', await res.arrayBuffer())) : '';
+      ok = got === want;
+    }
+    if (ok) have.add(path);
+    else await cache.delete(req);
+  }
+  const missing = PRECACHE.filter(p => !have.has(p));
+  if (missing.length) await putAll(cache, missing).catch(() => { /* 인터넷 없음 — 열 때 받는 대로 다시 담는다 */ });
+}
+const hex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
 
 // 담을 때는 본문을 먼저 끝까지 받아(Blob) 두 응답을 따로 만든다 — res.clone() 으로 갈라 담으면, 한쪽(페이지)이 읽기를 그만둘 때
 // 다른 쪽(cache.put)이 끝나지 않고 멈춰 이 사이트의 캐시 일 전체(새 판 담기의 caches.open 포함)가 막히는 것을 봤다 (2026-11-28, 끊김 시험)
