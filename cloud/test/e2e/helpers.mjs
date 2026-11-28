@@ -90,8 +90,9 @@ export function socket(path, { cookie, headers = {}, origin = BASE } = {}) {
 }
 
 /** 가짜 설치판: 붙어서 hello 를 보내고, 요청에는 answer(m) 가 돌려준 값으로 답한다 */
-export async function fakeBridge({ key = cred('bridge').key, answer } = {}) {
-  const b = socket('/bridge', { headers: { authorization: `Bearer ${key}` }, origin: null });
+// device: 설치판 PC 지문 (?device=). 같은 값이면 '같은 PC 가 다시 붙음' → 앞 연결을 바꾼다, 다르면 뒤에 온 쪽이 대기 (점검 3)
+export async function fakeBridge({ key = cred('bridge').key, answer, device = 'e2e-desk' } = {}) {
+  const b = socket(`/bridge?device=${encodeURIComponent(device)}`, { headers: { authorization: `Bearer ${key}` }, origin: null });
   await b.opened;
   const ready = await b.next('ready');
   b.send({ t: 'hello', v: 1, app: '시험 설치판', lang: 'ko', outputs: ['main', 'overlay', 'stage'], caps: { remote: true, editor: true, media: true } });

@@ -224,9 +224,27 @@ impl Write for Stream {
     }
 }
 
-fn connect(cf: &Conf) -> Result<WebSocket<Stream>, End> {
+/// 이 설치판의 지문 (점검 3: 중계실이 '같은 PC 가 다시 붙음' 과 '다른 PC' 를 가린다). PC 이름 + 자료 폴더의 sha256 앞 16자 —
+/// 자료를 다른 PC 로 옮기면 PC 이름이 달라 다른 지문이 된다. 원문(PC 이름 · 경로)은 보내지 않는다
+pub fn device_id(core: &Core) -> String {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(format!("wp-device\u{0}{}\u{0}{}", crate::sync::hostname(), core.data_dir.to_string_lossy()).as_bytes());
+    h[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// 중계실 메시지 → 대기 여부 (ready 의 standby · 'standby' 로 내려감 · 'active' 로 올라감). 그 밖은 None
+pub fn standby_of(m: &Value) -> Option<bool> {
+    match m["t"].as_str() {
+        Some("ready") => Some(m["standby"] == true),
+        Some("standby") => Some(true),
+        Some("active") => Some(false),
+        _ => None,
+    }
+}
+
+fn connect(cf: &Conf, device: &str) -> Result<WebSocket<Stream>, End> {
     use tungstenite::client::IntoClientRequest;
-    let url = bridge_url(&cf.url).map_err(End::Fatal)?;
+    let url = format!("{}?device={device}", bridge_url(&cf.url).map_err(End::Fatal)?);
     let u = url::Url::parse(&url).map_err(|e| End::Fatal(e.to_string()))?;
     let host = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').to_string();
     let port = u.port_or_known_default().unwrap_or(443);
@@ -291,7 +309,8 @@ struct Sent {
 }
 
 fn session(core: &Shared, cf: &Conf) -> End {
-    let mut ws = match connect(cf) {
+    let device = device_id(&core.lock());
+    let mut ws = match connect(cf, &device) {
         Ok(w) => w,
         Err(e) => return e,
     };
@@ -311,6 +330,9 @@ fn session(core: &Shared, cf: &Conf) -> End {
     let mut last_ping = Instant::now();
     let mut last_conf = Instant::now();
     let mut online_marked = false;
+    // 대기: 다른 PC 의 설치판(또는 넘겨받은 웹 조작 화면)이 송출 중 — 화면 자료를 보내지 않고 기다린다 (점검 3)
+    let mut standby = false;
+    let mut told = false;
     loop {
         // 1) 받기 (40ms 기다림)
         match ws.read() {
@@ -326,8 +348,26 @@ fn session(core: &Shared, cf: &Conf) -> End {
                         if m["v"].as_u64() != Some(PROTOCOL) {
                             return End::Fatal(crate::i18n::tr("클라우드와 설치판의 연결 방식(계약 버전)이 다릅니다. 설치판을 새 버전으로 올려 주세요."));
                         }
-                        set_state("online", "");
                         online_marked = true;
+                        standby = m["standby"] == true;
+                        if standby {
+                            let who = if m["active"]["source"] == "web" { crate::i18n::tr("웹 조작 화면") } else { crate::i18n::tr("다른 PC 의 설치판") };
+                            set_state("standby", &crate::i18n::tr_args("{1}이 클라우드로 송출 중이라 이 PC 는 대기합니다. 그쪽이 끊기면 이 PC 가 이어받습니다.", &[&who]));
+                            if !told {
+                                told = true;
+                                core.lock().notify(crate::i18n::tr_args("클라우드: {1}이 송출 중이라 이 PC 는 대기합니다 (이 PC 의 예배당 창 · OBS 는 그대로).", &[&who]), "warn");
+                            }
+                        } else {
+                            set_state("online", "");
+                        }
+                    }
+                    "standby" | "active" => {
+                        standby = standby_of(&m).unwrap_or(standby);
+                        if standby {
+                            set_state("standby", &crate::i18n::tr("다른 곳이 클라우드 송출을 넘겨받아 이 PC 는 대기합니다."));
+                        } else {
+                            set_state("online", "");
+                        }
                     }
                     "sync" => { sent = Sent::default(); live = true; draw = true; ui = true; }
                     "viewers" => {
@@ -375,7 +415,7 @@ fn session(core: &Shared, cf: &Conf) -> End {
             }
         }
         // 3) 보내기 (바뀐 것만)
-        if online_marked && (live || draw || ui) {
+        if online_marked && !standby && (live || draw || ui) {
             let frames = collect(&core.lock(), &mut sent, live || ui, draw, ui);
             live = false; draw = false; ui = false;
             for f in frames {

@@ -687,6 +687,25 @@ fn cloud_doc_cannot_pull_files_from_this_pc() {
     let _ = std::fs::remove_dir_all(outside);
 }
 
+/// 점검 3: 설치판이 대기 · 송출을 가리는 글 · PC 지문(원문 없음)
+#[test]
+fn desktop_standby_messages_and_device_id() {
+    use crate::cloud::standby_of;
+    assert_eq!(standby_of(&json!({ "t": "ready", "v": 1, "standby": true })), Some(true));
+    assert_eq!(standby_of(&json!({ "t": "ready", "v": 1 })), Some(false));
+    assert_eq!(standby_of(&json!({ "t": "standby" })), Some(true));
+    assert_eq!(standby_of(&json!({ "t": "active", "claimed": false })), Some(false));
+    assert_eq!(standby_of(&json!({ "t": "sync" })), None);
+    let (core, dir) = temp_core("device");
+    let d = crate::cloud::device_id(&core.lock());
+    assert_eq!(d.len(), 16);
+    assert!(d.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_eq!(d, crate::cloud::device_id(&core.lock()), "같은 PC · 같은 자료 폴더면 같은 지문");
+    assert!(!d.contains(&crate::sync::hostname().to_lowercase()) || crate::sync::hostname().is_empty());
+    drop(core);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn church_change_starts_a_fresh_record() {
     let _serial = SERIAL.lock();
@@ -979,6 +998,8 @@ fn e2e_local_cloud() {
     };
     println!("나눠 올리기 {size} 바이트 {:?} → {id}", t0.elapsed());
     assert_eq!(api.asset_find(&sha).unwrap().as_deref(), Some(id.as_str()));
+    let (_, info) = web.call("GET", &format!("/api/v1/assets?sha256={sha}"), None, None);
+    assert_eq!(info["asset"]["verified"], true, "끝낼 때 sha256 을 셌다 (점검 14, ASSETS_VERIFY_MAX)");
     let whole = std::fs::read(&big).unwrap();
     for (a, b) in [(0u64, 99u64), (50_000_000, 50_000_099), (size - 100, size - 1)] {
         let mut r = web.agent.get(format!("{url}/api/v1/assets/{id}")).header("authorization", &format!("Bearer {key}")).header("range", &format!("bytes={a}-{b}")).call().unwrap();

@@ -70,6 +70,8 @@ async function prepareData() {
   const is = db.prepare('INSERT INTO Songs (id, title, lyrics, updated_at) VALUES (?, ?, ?, ?)');
   for (let i = 1; i <= 25; i++) is.run(`se2e${i}x`, `견본 찬양 ${i}`, `[1절]\n지어낸 가사 ${i}`, now);
   db.close();
+  // 그림 폴더로 등록 (설치판은 등록한 폴더 · 끌어다 놓은 파일 · 자료 폴더 안 파일만 올린다 — 점검 2)
+  writeFileSync(join(data, 'settings.json'), JSON.stringify({ imageFolders: [{ name: '견본 그림', path: pics }] }));
   console.log(`견본 자료: 큐시트 3 · 찬양 25 · 그림 2 (${data})`);
 }
 
@@ -102,7 +104,7 @@ async function startCloud() {
   const port = await freePort();
   const inspector = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const dev = spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector), '--local', '--persist-to', persist, '--show-interactive-dev-session=false'], { cwd: cloud, stdio: ['ignore', 'pipe', 'pipe'] });
+  const dev = spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector), '--local', '--persist-to', persist, '--var', 'ASSETS_VERIFY_MAX:300000000', '--show-interactive-dev-session=false'], { cwd: cloud, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   dev.stdout.on('data', d => { log += d; });
   dev.stderr.on('data', d => { log += d; });
@@ -197,6 +199,20 @@ async function main() {
     const env = { ...process.env, WP_SYNC_E2E_URL: url, WP_SYNC_E2E_KEY: key, WP_SYNC_E2E_DATA: data, WP_LEGACY_DATA: join(work, 'no-legacy'), ...(FAKE ? {} : { WP_SYNC_E2E_CUT: '1' }) };
     const t = spawn('cargo', ['test', '-p', 'wp-core', '--lib', 'cloudsync::tests::e2e_local_cloud', '--', '--ignored', '--nocapture', '--exact'], { cwd: repo, stdio: 'inherit', env });
     code = await new Promise(r => t.on('exit', r));
+    // 점검 14: 나눠 올린 것도 끝낼 때 sha256 을 센다 (ASSETS_VERIFY_MAX 안) — 알린 값과 다르면 400, 남지 않음
+    if (code === 0) {
+      const h = { authorization: `Bearer ${key}` };
+      const body = randomBytes(4096);
+      const lie = createHash('sha256').update('다른 내용').digest('hex');
+      const s = await fetch(`${c.base}/api/v1/assets/uploads`, { method: 'POST', headers: { ...h, 'content-type': 'image/png', 'x-asset-sha256': lie, 'x-asset-name': 'lie.png', 'x-asset-size': String(body.length) } }).then(r => r.json());
+      await fetch(`${c.base}/api/v1/assets/uploads/${s.uploadId}/parts/1`, { method: 'PUT', headers: h, body });
+      const done = await fetch(`${c.base}/api/v1/assets/uploads/${s.uploadId}/complete`, { method: 'POST', headers: h });
+      const dj = await done.json();
+      const left = await fetch(`${c.base}/api/v1/assets?sha256=${lie}`, { headers: h }).then(r => r.json());
+      const ok = done.status === 400 && dj.reason === 'sha256' && left.asset === null;
+      console.log(`나눠 올리기 sha256 거짓 → ${done.status} ${dj.reason || ''} · 남은 것 ${left.asset ? '있음' : '없음'}${ok ? '' : ' (기대와 다름)'}`);
+      if (!ok) code = 5;
+    }
     if (!FAKE) {
       console.log(`나눠 올리기: 시작 ${proxy.stats.mpStart} · 조각 ${proxy.stats.mpParts} · 끊음 ${proxy.stats.cut} · 그만두기 ${proxy.stats.mpAbort} · 끝내기 ${proxy.stats.mpDone}`);
       if (code === 0 && !(proxy.stats.mpStart >= 2 && proxy.stats.cut === 1 && proxy.stats.mpAbort >= 1 && proxy.stats.mpDone === 1)) { console.log('나눠 올리기 흐름이 기대와 다름'); code = 4; }

@@ -116,7 +116,7 @@ test('설치판이 끊기면 화면은 마지막 것을 두고 끊김을 알림 
   await v2.opened;
   await v2.next('hello');
   assert.equal((await v2.next('render')).data.version, 11);
-  // 같은 교회에 설치판이 또 붙으면 앞의 것을 끊는다 (4001), 화면에는 끊김을 알리지 않는다
+  // 같은 PC 의 설치판이 다시 붙으면 앞의 것을 끊는다 (4001), 화면에는 끊김을 알리지 않는다 (다른 PC 는 desktops.test.mjs — 대기)
   const second = await fakeBridge();
   assert.equal((await bridge.waitClose()).code, 4001);
   await assert.rejects(v2.next('status', 500).then(m => { if (m.online === false) throw new Error('끊김을 알림'); throw new Error('오지 않음'); }), /오지 않음/);
