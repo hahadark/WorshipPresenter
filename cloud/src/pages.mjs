@@ -17,7 +17,7 @@ const PAGES = { output: outputHtml, stage: stageHtml, remote: remoteHtml, editor
 const OWN = ['login', 'owner', 'denied', 'cameras', 'demo'];
 
 /** <head> 바로 뒤에 설정과 어댑터를 넣는다. 설정 값이 글 밖으로 새지 않게 '<' 를 바꾼다 */
-export function inject(html, cfg) {
+export function inject(html, cfg, nonce = '') {
   const data = JSON.stringify(cfg).replace(/</g, '\\u003c');
   // 2C: 로그인한 페이지는 교회가 올린 글꼴(@font-face)을 받는다 — 글꼴이 없는 PC 의 OBS · 브라우저에서도 템플릿 글꼴로 보이게
   const fonts = cfg.authed ? '<link rel="stylesheet" href="/api/v1/assets/fonts.css">' : '';
@@ -26,10 +26,17 @@ export function inject(html, cfg) {
   // 6단계: 출력 · 무대 화면(OBS · 예배당 PC)도 오프라인 담기 — 끊긴 채 새로 고쳐도 페이지가 뜨고 마지막 화면을 보인다 (offline.js · adapter.js)
   const offline = cfg && (cfg.page === 'output' || cfg.page === 'stage') ? offlineTag(cfg) : '';
   const tag = `<script>window.WP_CLOUD=${data}</script><script src="/cloud/adapter.js"></script>${fonts}${media}${offline}`;
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head([^>]*)>/i, `<head$1>${tag}`) : tag + html;
+  const out = /<head[^>]*>/i.test(html) ? html.replace(/<head([^>]*)>/i, `<head$1>${tag}`) : tag + html;
+  // 점검 1번: 이 페이지들은 CSP(script-src 'self' 'nonce-…')로 돈다 — 페이지에 원래 있던 · 끼운 <script> 에만 nonce 를 붙인다 (글 안에 끼어든 것은 못 돈다)
+  return nonce ? out.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`) : out;
 }
 
-export function pageFor(name, cfg) {
+/** 출력 · 무대 · 리모컨 · 편집기 페이지의 CSP (점검 2026-11-28 1번 — 출력 화면에 글이 끼어들어도 스크립트는 돌지 않게).
+ *  그림 · 영상은 어디서든(교회가 넣은 바깥 주소), 웹 소스 · 유튜브는 iframe 으로, 연결 · 스크립트는 같은 곳에서만 */
+export const outputCsp = nonce => `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * data: blob:; font-src 'self' data:; frame-src http: https:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`;
+const CSP_PAGES = ['output', 'stage', 'remote', 'editor'];
+
+export function pageFor(name, cfg, nonce = '') {
   const html = PAGES[name];
   if (!html) throw new Error(`모르는 페이지: ${name}`);
   // 3단계: 조작 화면은 어댑터 없이 설정 · 기준 주소(/control/)만
@@ -39,12 +46,12 @@ export function pageFor(name, cfg) {
     // 6단계: 로그아웃 단추가 있는 페이지는 못 올린 고친 것 확인 · 보관 지우기
     return name === 'owner' || name === 'denied' ? page.replace('</head>', `${logoutTag}</head>`) : page;
   }
-  return inject(html, cfg);
+  return inject(html, cfg, nonce);
 }
 
 /**
  * 페이지 응답. 새로 만든 페이지(로그인 · 주인)는 엄격한 CSP, 리모컨 · 편집기는 다른 사이트 안에 끼워 넣지 못하게만,
- * 출력 화면은 영상 · 웹 소스 · 유튜브를 끼우므로 느슨하게 둔다 (설치판과 같음).
+ * 출력 · 무대 · 리모컨 · 편집기는 스크립트만 같은 곳 + nonce 로 막고 그림 · 영상 · 웹 소스는 열어 둔다 (outputCsp).
  */
 export function page(name, cfg, status = 200) {
   const headers = {
@@ -60,5 +67,10 @@ export function page(name, cfg, status = 200) {
     headers['content-security-policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
     headers['x-frame-options'] = 'DENY';
   }
-  return new Response(pageFor(name, cfg), { status, headers });
+  let nonce = '';
+  if (CSP_PAGES.includes(name)) {
+    nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/[+/=]/g, '');
+    headers['content-security-policy'] = outputCsp(nonce);
+  }
+  return new Response(pageFor(name, cfg, nonce), { status, headers });
 }

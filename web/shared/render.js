@@ -40,6 +40,22 @@
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  /**
+   * 값 거르기 (점검 2026-11-28 1번): 템플릿 · 슬라이드 · 겹침 값은 여기서 style · 속성에 그대로 들어간다.
+   * 글 내용(TEXT_KEYS — 그릴 때 늘 esc)이 아닌 모든 글 값에서 속성을 깨는 글자를 바꾼다: " → ' , < > ` 는 지움.
+   * 숫자 · 참거짓은 그대로, DOM 요소 같은 평범하지 않은 것은 손대지 않는다. 바깥으로 내보내는 함수는 모두 이것을 거친다(맨 아래).
+   */
+  const TEXT_KEYS = new Set(['text', 'text2', 'ref', 'title', 'subtitle', 'label', 'heading', 'caption', 'doneText', 'sub', 'note', 'versionName', 'footer']);
+  const plain = v => v && typeof v === 'object' && (Array.isArray(v) || Object.prototype.toString.call(v) === '[object Object]');
+  function scrub(v, key, depth = 0) {
+    if (typeof v === 'string') return TEXT_KEYS.has(key) ? v : v.replace(/"/g, "'").replace(/[<>`]/g, '');
+    if (!plain(v) || depth > 12) return v;
+    if (Array.isArray(v)) return v.map(x => scrub(x, key, depth + 1));
+    const o = {};
+    for (const k of Object.keys(v)) o[k] = scrub(v[k], k, depth + 1);
+    return o;
+  }
+
   function hexToRgba(hex, a) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
     if (!m) return hex || 'transparent';
@@ -148,7 +164,13 @@
 
   /** 슬라이드 본문 DOM 생성 (아직 크기 맞춤 전) */
   /** 주소를 한 번만 인코딩 (/lib/file?p=%3A… 처럼 이미 인코딩된 주소는 그대로) */
-  function safeUrl(u) { u = String(u || ''); return /%[0-9A-Fa-f]{2}/.test(u) ? u : encodeURI(u); }
+  function safeUrl(u) {
+    u = String(u || '');
+    u = /%[0-9A-Fa-f]{2}/.test(u) ? u : encodeURI(u);
+    // 이미 인코딩된 주소여도 속성 · CSS url('…') 밖으로 나가는 글자는 늘 막는다 (점검 1번). javascript: 같은 것은 빈 주소로
+    if (/^\s*(javascript|vbscript|data:text\/html)/i.test(u)) return '';
+    return u.replace(/["'<>\\\s()`]/g,c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+  }
 
   /** 영상 파일 주소인가 (/lib/file?p=…mp4 등) */
   function isVideo(url) {
@@ -908,5 +930,12 @@
     svg.innerHTML = spot + lines;
   }
 
-  global.BCRender = { sceneNeedsBox, sceneTemplate, sceneHostFit, sceneRect, sceneBoxCss, sceneHost, MOTIONS, motionFrame, buildMediaLayer, attachCameras, cameraStream, cameraInfo, setCameraPrefs, openCameras, closeCamera, paintDraw, editFor, esc, buildLogoScreen, syncVideo, safeUrl, isVideo, lyricsOnly, buildOverlays, clockText, countdownText, buildContent, buildStage, scaleStage, fit, fitsAt, renderInto, backgroundCss, contentRect };
+  // 바깥에서 부르는 그리기 함수는 값 거르기를 거친다 (안에서 서로 부를 때는 이미 거른 값)
+  const clean = f => function (...a) { return f.apply(this, a.map(x => scrub(x))); };
+  global.BCRender = {
+    sceneNeedsBox, sceneTemplate: clean(sceneTemplate), sceneHostFit: clean(sceneHostFit), sceneRect, sceneBoxCss: clean(sceneBoxCss), sceneHost: clean(sceneHost), MOTIONS, motionFrame,
+    buildMediaLayer: clean(buildMediaLayer), attachCameras, cameraStream, cameraInfo, setCameraPrefs, openCameras, closeCamera, paintDraw: clean(paintDraw), editFor: clean(editFor), esc,
+    buildLogoScreen: clean(buildLogoScreen), syncVideo, safeUrl, isVideo, lyricsOnly, buildOverlays: clean(buildOverlays), clockText, countdownText, buildContent: clean(buildContent),
+    buildStage: clean(buildStage), scaleStage, fit: clean(fit), fitsAt: clean(fitsAt), renderInto: clean(renderInto), backgroundCss: clean(backgroundCss), contentRect, scrub,
+  };
 })(window);

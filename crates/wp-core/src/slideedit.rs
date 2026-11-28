@@ -107,7 +107,11 @@ pub fn decorate(it: &Value, slides: Vec<Value>, with_skipped: bool) -> Vec<Value
                     items.retain(|x| !crate::pptx::layers::is_ppt_item(x["id"].as_str().unwrap_or("")));
                 }
             }
-            s["edit"] = e;
+            // 문서에서 온 편집은 날것으로 싣지 않는다: 숫자 · 허용 목록 · 색만 남겨 출력 화면(render.js) 스타일에 이상한 글이 들어가지 않게 (점검 2026-11-28 1번)
+            match normalize_edit_stable(&e) {
+                Some(n) => s["edit"] = n,
+                None => { if let Some(o) = s.as_object_mut() { o.remove("edit"); } }
+            }
         }
     }
     out
@@ -224,6 +228,25 @@ pub fn normalize_edit(e: &Value) -> Option<Value> {
     let items: Vec<Value> = e["items"].as_array().into_iter().flatten().take(60).enumerate().filter_map(|(i, x)| item(x, i)).collect();
     if !items.is_empty() { o.insert("items".into(), json!(items)); }
     if o.is_empty() { None } else { Some(Value::Object(o)) }
+}
+
+/// 그릴 때 쓰는 정리: normalize_edit 과 같되, id 가 없거나 이상한 요소에 무작위 대신 차례 번호 id (그릴 때마다 바뀌지 않게)
+pub fn normalize_edit_stable(e: &Value) -> Option<Value> {
+    let mut n = normalize_edit(e)?;
+    let src: Vec<&Value> = e["items"].as_array().into_iter().flatten().take(60).collect();
+    if let Some(items) = n["items"].as_array_mut() {
+        let mut j = 0;
+        for (i, x) in src.iter().enumerate() {
+            if item_type_ok(x) {
+                if !x["id"].as_str().is_some_and(|s| ID_OK.is_match(s)) { items[j]["id"] = json!(format!("e{i}")); }
+                j += 1;
+            }
+        }
+    }
+    Some(n)
+}
+fn item_type_ok(x: &Value) -> bool {
+    x["type"].as_str().is_some_and(|t| ["text", "image", "shape", "camera"].contains(&t)) && x.is_object()
 }
 
 static KEY_OK: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(\*|\d{1,4}|x[a-z0-9]{1,16})$").unwrap());
@@ -1245,5 +1268,39 @@ mod inline_tests {
         assert!(set_main_text(&mut card, &json!({ "src": 0 }), "x").is_err());
         assert!(set_main_text(&mut song, &s1, "  ").is_err());
         assert_eq!(song["lyrics"], "가\n\n다");
+    }
+}
+#[cfg(test)]
+mod injection_tests {
+    use super::*;
+
+    /// 점검 2026-11-28 1번: 문서의 edits 에 든 이상한 값이 그릴 슬라이드(edit)에 날것으로 실리지 않는다
+    #[test]
+    fn decorate_normalizes_document_edits() {
+        let evil = "cover\"><img src=x onerror=alert(1)>";
+        let it = json!({ "type": "text", "edits": { "*": {
+            "style": { "align": evil, "color": "red;background:url(x)", "size": "40\"" },
+            "items": [
+                { "type": "image", "src": "a.png", "fit": evil, "x": 1, "y": 2, "w": 3, "h": 4, "opacity": "1\"><b>" },
+                { "type": "text", "text": "글 \"따옴표\" 그대로", "align": evil, "color": evil, "font": "x\"><b>", "x": 1, "y": 2, "w": 3, "h": 4, "id": "p1t2" },
+                { "type": "script", "x": 1, "y": 1, "w": 1, "h": 1 }
+            ],
+            "evil": evil
+        } } });
+        let out = decorate(&it, vec![json!({ "src": 0, "kind": "text" })], false);
+        let e = &out[0]["edit"];
+        let s = serde_json::to_string(e).unwrap();
+        assert!(!s.contains("onerror") && !s.contains("<b>") && !s.contains("background"), "{s}");
+        assert_eq!(e["items"].as_array().unwrap().len(), 2, "모르는 종류는 버림");
+        assert_eq!(e["items"][0]["fit"], "cover");
+        assert_eq!(e["items"][0]["opacity"], 1.0);
+        assert_eq!(e["items"][0]["id"], "e0", "id 없으면 차례 번호 (그릴 때마다 같음)");
+        assert_eq!(e["items"][1]["id"], "p1t2", "PPT 요소 id 는 그대로");
+        assert_eq!(e["items"][1]["text"], "글 \"따옴표\" 그대로", "글 내용은 그대로 (render.js 가 esc)");
+        assert_eq!(e["items"][1]["align"], "center");
+        assert!(e["style"].get("align").is_none() && e["style"].get("color").is_none());
+        assert!(e.get("evil").is_none());
+        let again = decorate(&it, vec![json!({ "src": 0, "kind": "text" })], false);
+        assert_eq!(again[0]["edit"], out[0]["edit"]);
     }
 }

@@ -218,7 +218,10 @@
       hostEl.dataset.key = key;
       hostEl.innerHTML = '';
       el = hostEl;
-      if (s.kind === 'web' && /^https?:\/\//i.test(s.url || '')) {
+      // 같은 곳(이 출력 서버 · 클라우드)의 페이지는 끼우지 않는다 — sandbox 에 allow-scripts + allow-same-origin 이라 같은 곳이면 막는 것이 없다 (점검 2026-11-28 1번)
+      let sameOrigin = false;
+      try { sameOrigin = new URL(s.url, location.href).origin === location.origin; } catch { /* 이상한 주소 */ }
+      if (s.kind === 'web' && /^https?:\/\//i.test(s.url || '') && !sameOrigin) {
         // 다른 사이트가 출력 화면을 다른 곳으로 옮기지 못하게 sandbox (top 이동 · 창 띄우기 막음). 누르기는 받지 않는다
         const f = document.createElement('iframe');
         f.className = 'wp-web';
