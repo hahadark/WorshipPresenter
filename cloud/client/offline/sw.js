@@ -127,7 +127,8 @@ self.addEventListener('fetch', (e) => {
 /** 나가기: 페이지 · 교회 파일 + 앱 껍데기도 지운다 (점검 1번 덧붙임 — 껍데기 캐시에 끼워 넣은 가짜 스크립트가 로그아웃 뒤에도 남던 것).
  *  껍데기는 다음에 열 때 받는 대로 다시 담는다 (shell() — 한 번 열면 다시 오프라인으로 뜬다) */
 function forget() {
-  return Promise.all([caches.delete(PAGES), caches.delete(FILES), caches.delete(SHELL)]);
+  // 기다리는 새 판이 담아 둔 껍데기(wp-shell-<새 판>)도 같이 — 판 이름과 상관없이 모두
+  return caches.keys().then(keys => Promise.all([caches.delete(PAGES), caches.delete(FILES), ...keys.filter(k => k.startsWith('wp-shell-')).map(k => caches.delete(k))]));
 }
 
 // 담을 때는 본문을 먼저 끝까지 받아(Blob) 두 응답을 따로 만든다 — res.clone() 으로 갈라 담으면, 한쪽(페이지)이 읽기를 그만둘 때
