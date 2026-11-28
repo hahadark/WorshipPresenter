@@ -201,3 +201,13 @@ egui 0.37 은 API 가 바뀌었다: `App::ui(&mut self, ui, frame)`, `egui::Pane
 - 웹 화면 문구는 HTML 의 `data-en` (화면 언어 = 앱 `uiLang` → `<html data-app-lang>`). en.json 이 아니라 화면 파일에 영어를 둔다.
 - 시험: `node tools/webui/e2e.js`(가짜 서버 44) · 같은 것을 진짜 앱으로 `--remote … --edit … --cam …`(37) · 캡처 `tools/webui/shots.js`(가짜) · `real-shots.js`(진짜). 점검 앱은 `tmp/craft/run-app.sh` 처럼 격리 자료 + 다른 포트.
 - 두 번 눌러 확대를 touchend 로 막으면 빠르게 누른 '다음 다음' 의 두 번째가 사라진다 — CSS `touch-action: manipulation` 만 쓸 것.
+
+## 2026-11-29 2.2.0 공개 (메뉴 안 A + craft 인터페이스 총력 개선 + solid 탄탄함)
+
+- https://github.com/hahadark/WorshipPresenter/releases/tag/v2.2.0 (Latest, 태그 v2.2.0 = rust dfec0ad). 자산 4개(Setup.exe · Portable.zip · latest.yml · mac-arm64.dmg) 올린 것과 내려받은 것 SHA-256 같음, 공개 latest.yml = 2.2.0.
+- 시험 wp-app 281 · wp-core 384 (21 제외) · wp-output 1 (Windows), 맥 CI(run 46160337605) wp-app 280 · wp-core 382 · wp-output 1 · 실행 시험 통과. parity 48/48 같은 글자 크기(화소 차 최대 4.3%), scenes e2e 8(기본 구성은 2.1.1 output.js 와 화소 차 0%) · outputs 9 · auto 20, 웹 화면 e2e 가짜 서버 45 · 진짜 앱 37.
+- 설치판 /S /TEST /D=<임시> 설치 · 실행. 2.1.1 자료(화면 구성 4 · 템플릿 14 · 큐시트) → 2.2.0 → 다시 2.1.1: 설정 키 잃음 없음 · DB 줄 수 · 큐시트 같음, 로그 오류 0.
+- 임시 설치 2.1.1 의 '새 버전' 창이 2.2.0 을 찾고 설명을 보임. update-e2e(2.1.1 인 척) 로 받기 · SHA-256 'ready' · 임시 폴더 설치까지. 실제 설치본(2.1.1) 해시 · 레지스트리 그대로.
+- 릴리스 설명의 그림 줄 `![글](주소)` 은 앱 '새 버전' 창에서 '!글' 로 보인다 (plain_notes 가 그림 표시를 안 걷음) — 다음 판에서 고치거나 그림 줄을 맨 아래로.
+- main: README · README.en · 사용자설명서 · OBS설정가이드 메뉴 경로를 안 A 로, 대표 그림 · 주 화면 · 막대 · AI 메뉴 그림 교체, 연결 메뉴 그림 추가 (main 32a0c65).
+- release.ps1 은 assets\bible-seed.db(저장소 밖, 2.1.1 포터블의 bible.db 와 같은 해시 340ffdd3…)가 있어야 한다. PowerShell 도구에서 `2>&1` 로 돌리면 cargo 경고에 멈추므로 Bash 에서 `powershell -File tools/release.ps1 -Version X` 로.

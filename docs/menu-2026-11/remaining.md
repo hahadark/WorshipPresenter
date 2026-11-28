@@ -18,8 +18,8 @@
 
 ## 문서 옮기기
 
-- `main` 가지의 README · 사용 설명서(메뉴 경로 · 메뉴 그림)를 안 A 로 바꾸기. 바꿀 자리 표는 `docs/menu-2026-11/migration.md` (69가지 동작의 예전 자리 → 새 자리).
-- 다음 릴리스 설명에 `migration.md` 의 이동표 요약 넣기.
+- ~~`main` 가지의 README · 사용 설명서(메뉴 경로 · 메뉴 그림)를 안 A 로 바꾸기~~ — 2.2.0 때 함(main 32a0c65: README · README.en · 사용자설명서 · OBS설정가이드, 대표 그림 · 주 화면 · 막대 · AI 메뉴 그림, 연결 메뉴 그림 추가).
+- ~~다음 릴리스 설명에 `migration.md` 의 이동표 요약 넣기~~ — 2.2.0 릴리스 설명 맨 위 표.
 - `docs/settings-improvements.md:14` · `docs/ui-review-sources-ai.md:22` 의 "도구 메뉴 / 도구 →" 는 그때의 기록이라 두었다 (표의 '새 자리' 칸은 바꿈).
 - `docs/design/round2-README.md` · `docs/behavior-parity.md` 의 화살표는 메뉴 경로가 아님 (고칠 것 없음).
 
