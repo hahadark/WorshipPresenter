@@ -125,6 +125,11 @@ pub fn font_list(latin: &str, ea: &str, text: &str) -> String {
 /// 예전에는 늘 맑은 고딕으로 재서, 폭이 다른 글꼴(구세군체 등)의 오른쪽·가운데 맞춤 글이 자리에서 벗어나고 줄바꿈이 달랐다.
 fn run_width(s: &str, r: &super::Run) -> f64 {
     use ab_glyph::{Font, PxScale, ScaleFont};
+    // [웹판] 브라우저가 그 PC 글꼴로 그리므로 폭도 브라우저로 잰다 (crate::web::measure_text)
+    #[cfg(target_arch = "wasm32")]
+    if let Some(w) = crate::web::measure_text(s, &font_list(&r.latin, &r.ea, s), r.sz, r.b, r.i) {
+        return w;
+    }
     let Some(f) = run_font(s, r) else { return text_width(s, r.sz as f32, r.b, 0.0) as f64 };
     let em = f.units_per_em().unwrap_or(1000.0);
     let sf = f.as_scaled(PxScale::from(r.sz as f32 * f.height_unscaled() / em));

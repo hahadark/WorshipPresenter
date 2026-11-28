@@ -22,6 +22,16 @@ use wasm_bindgen::JsCast;
 
 static FONTS: once_cell::sync::Lazy<parking_lot::Mutex<HashMap<String, &'static [u8]>>> = once_cell::sync::Lazy::new(Default::default);
 
+/// PPT 글 폭을 브라우저로 잰다 (pptx/svg.rs). 웹판은 PPT 슬라이드 SVG 를 브라우저가 그 PC 글꼴로 그리므로
+/// 줄바꿈도 같은 글꼴로 재야 맞는다. 페이지의 `window.wpMeasureText(css글꼴, 글)` (media-glue.js, canvas measureText) → 폭(px).
+/// 없으면 None (설치판과 같은 맑은 고딕 근사로).
+pub fn measure_text(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> Option<f64> {
+    let global = js_sys::global();
+    let f = js_sys::Reflect::get(&global, &JsValue::from_str("wpMeasureText")).ok()?.dyn_into::<js_sys::Function>().ok()?;
+    let css = format!("{}{}{:.2}px {}", if italic { "italic " } else { "" }, if bold { "bold " } else { "" }, size, family);
+    f.call2(&JsValue::NULL, &JsValue::from_str(&css), &JsValue::from_str(text)).ok()?.as_f64().filter(|w| w.is_finite())
+}
+
 /// 글꼴 바이트를 경로 이름으로 맡겨 둔다 (프로그램이 끝날 때까지 쥔다 — 몇 개뿐)
 pub fn register_font(path: &str, bytes: Vec<u8>) {
     FONTS.lock().insert(path.to_string(), Box::leak(bytes.into_boxed_slice()));
