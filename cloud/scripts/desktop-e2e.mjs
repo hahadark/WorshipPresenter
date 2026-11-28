@@ -127,7 +127,8 @@ async function main() {
     }
     await sleep(2500);
     // 클라우드 리모컨(PIN 로그인)으로 송출
-    const pinRes = await fetch(`${base}/r/state?pin=${C('remote').secret}&c=${S.church}`, { headers: ipH('198.19.2.7') });
+    // 점검 20번: PIN 은 머리글(X-PIN)로만 (주소 ?pin= 은 로그인되지 않음 — 리모컨 페이지는 어댑터가 바꿔 보냄)
+    const pinRes = await fetch(`${base}/r/state?c=${S.church}`, { headers: { ...ipH('198.19.2.7'), 'x-pin': C('remote').secret } });
     const remote = pinRes.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
     check('리모컨 PIN 로그인', pinRes.status === 200);
     const sendCue = await api('/r/do', { action: 'cue', index: 1 }, remote);
@@ -147,7 +148,7 @@ async function main() {
     for (const n of Object.keys(pages)) { await pages[n].settle(); await pages[n].shot(join(out, `2-${n}.png`)); }
     // 리모컨 페이지 · 주인 화면도 찍어 둔다 (클라우드 주소에서 열린 모습)
     const rp = await browser.open(`${base}/remote?c=${S.church}`, 420, 860);
-    await rp.eval(`(async () => { const r = await fetch('/r/state?pin=${C('remote').secret}&c=${S.church}'); return r.status; })()`);
+    await rp.eval(`(async () => { const r = await fetch('/r/state?c=${S.church}', { headers: { 'X-PIN': '${C('remote').secret}' } }); return r.status; })()`); // 점검 20번: 머리글로
     await rp.eval('location.reload(), 1');
     await sleep(1500);
     await rp.eval(`(() => { const i = document.querySelector('input[type=password],input[inputmode=numeric],#pin'); if (i && !i.closest('[hidden]')) { i.value = '${C('remote').secret}'; const b = document.querySelector('#go,button[type=submit]'); b && b.click(); } return 1; })()`);
