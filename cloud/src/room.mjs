@@ -45,7 +45,7 @@ export class ChurchRoom extends DurableObject {
     if (path.startsWith('/rtc/')) return signal.roomFetch(this, request, url, who);
     if (path === '/r/state') return this.remoteState(request);
     if (path === '/api/ack') return json({ ok: true });
-    if (path === '/api/command') return this.viewCommand(await request.json().catch(() => null));
+    if (path === '/api/command') return this.viewCommand(await request.json().catch(() => null), `http:${who.cred}`);
     if (path === '/api/v1/room') return json({ ok: true, ...this.status() });
     if (mediaPath(path)) return this.media(request, url);
     return this.relayJson(request, url);
@@ -204,7 +204,7 @@ export class ChurchRoom extends DurableObject {
     } else if (m.t === 'rtc') {
       signal.fromViewer(this, ws, a, m);
     } else if (m.t === 'cmd' && a.client !== 'remote') {
-      this.viewCommand(m);
+      this.viewCommand(m, `ws:${a.id}`);
     }
   }
 
@@ -329,18 +329,22 @@ export class ChurchRoom extends DurableObject {
     }
     return null;
   }
-  viewCommand(m) {
+  // 다시 확인(11/29): 길이를 '알린 것 중 가장 긴 것' 으로 잡아 출력 열쇠가 6시간이라 알리면 자동 넘김이 멈췄다 →
+  // 송출 주체가 아는 길이(render video.duration)를 먼저, 없으면 화면(연결)마다 하나씩 알린 값의 중간값(작은 쪽)
+  viewCommand(m, from = '') {
     if (!m || !VIEW_COMMANDS.includes(m.cmd)) return fail(403, '클라우드에서는 쓸 수 없는 명령입니다.');
     const key = String(m.args?.key ?? '').slice(0, 400);
     const duration = Number(m.args?.duration) || null;
     const v = this.liveVideo();
     if (!v || v.key !== key) return json({ ok: true, result: null }); // 지금 영상이 아니면 버림 (늦게 온 옛 알림 포함)
-    if (!this.videoSeen || this.videoSeen.key !== key) this.videoSeen = { key, dur: 0, ended: false };
+    if (!this.videoSeen || this.videoSeen.key !== key) this.videoSeen = { key, reports: new Map(), ended: false };
     if (m.cmd === 'videoMeta') {
-      if (duration > 0) this.videoSeen.dur = Math.max(this.videoSeen.dur, Math.min(duration, 6 * 3600));
+      if (duration > 0 && (this.videoSeen.reports.has(from) || this.videoSeen.reports.size < 64)) this.videoSeen.reports.set(from, Math.min(duration, 6 * 3600));
     } else if (m.cmd === 'videoEnded') {
       const pos = (Number(v.offset) || 0) + (v.playing ? ((Number(v.now) || 0) - (Number(v.at) || 0) + v.age) / 1000 : 0);
-      const need = Math.max(1, (this.videoSeen.dur || duration || 0) - 2);
+      const list = [...this.videoSeen.reports.values()].sort((x, y) => x - y);
+      const told = Number(v.duration) > 0 ? Number(v.duration) : list.length ? list[Math.floor((list.length - 1) / 2)] : (duration || 0);
+      const need = Math.max(1, told - 2);
       if (this.videoSeen.ended || !v.playing || pos < need) return json({ ok: true, result: null });
       this.videoSeen.ended = true;
     }

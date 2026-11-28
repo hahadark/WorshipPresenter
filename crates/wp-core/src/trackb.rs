@@ -181,6 +181,11 @@ impl Core {
                 payload["playing"] = json!(false);
                 payload["offset"] = json!(0);
             }
+            // 알게 된 영상 길이 (출력 화면이 videoMeta 로 알려 준 것) — 클라우드 중계실이 '영상 끝남' 을 믿을지 가늠할 때 송출 주체 쪽 값으로 쓴다 (점검 17번 다시 확인)
+            if let Some(d) = self.pres.live.as_ref().and_then(|l| l.deck.slides.get(l.deck.index))
+                .filter(|s| s["kind"] == "video").and_then(|s| s["image"].as_str()).and_then(|u| self.video_duration(u)) {
+                payload["duration"] = json!(d);
+            }
             payload
         }).unwrap_or(Value::Null)
     }

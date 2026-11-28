@@ -41,11 +41,25 @@ export function weakPassword(password, login) {
   if (typeof password !== 'string' || password.length < MIN_LENGTH) return `비밀번호는 ${MIN_LENGTH}자 이상이어야 합니다.`;
   if (password.length > 200) return '비밀번호가 너무 깁니다.';
   if (new Set(password).size < 4) return '비밀번호에 여러 글자를 섞어 주세요.';
+  if (commonPassword(password)) return '너무 흔한 비밀번호입니다. 다른 것을 써 주세요.';
   if (login && password.toLowerCase().includes(String(login).toLowerCase())) return '비밀번호에 로그인 이름을 넣지 마세요.';
   return '';
 }
 
 /** 처음 비밀번호 (주인이 만들 때 한 번 보여 준다): 헷갈리는 글자를 뺀 16자 */
+/** 흔한 비밀번호 (다시 확인 11/29 15번): 숫자만 · 자판 줄 · 잘 알려진 것 · 교회에서 흔한 낱말 + 숫자 */
+const COMMON = ['password', 'passw0rd', 'qwerty', 'asdfgh', 'zxcvbn', 'iloveyou', 'admin', 'welcome', 'letmein', 'abc123', 'football', 'baseball', 'princess', 'sunshine', 'monkey', 'dragon',
+  'jesus', 'jesuslove', 'godislove', 'church', 'worship', 'hallelujah', 'amen', 'praise', 'gloria', 'blessed', 'faith', 'grace'];
+export function commonPassword(password) {
+  const p = String(password || '').toLowerCase();
+  if (/^\d+$/.test(p)) return true;
+  if (/^(.{1,6})\1+$/.test(p)) return true; // abcabcabc · 12121212 · abc123abc123
+  const rows = ['1234567890', '0987654321', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', 'abcdefghijklmnopqrstuvwxyz'];
+  if (rows.some(r => r.includes(p.replace(/[^a-z0-9]/g, '')) && p.replace(/[^a-z0-9]/g, '').length >= 6)) return true;
+  const core = p.replace(/[^a-z]/g, '');
+  return COMMON.some(w => core === w || (core.startsWith(w) && core.length <= w.length + 2) || (p.startsWith(w) && /^[\d!@#$%^&*.]*$/.test(p.slice(w.length))));
+}
+
 export function newPassword() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
   const out = [];

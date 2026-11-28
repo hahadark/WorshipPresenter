@@ -108,3 +108,9 @@ test('9번: 둘러보기는 큐시트 · 찬양만 고침 (템플릿 · 소스 �
   assert.equal(await go('DELETE', '/api/v1/documents/cue/mine'), 'ok');
   assert.equal(await go('POST', '/api/v1/sync', { mutations: [{ kind: 'cue', id: 'a', op: 'put' }, { kind: 'scene', id: 'b', op: 'put' }] }), 403);
 });
+
+test('15번 다시: 흔한 비밀번호 막기 (숫자만 · 자판 줄 · 되풀이 · 잘 알려진 낱말 + 숫자)', async () => {
+  const { weakPassword, commonPassword } = await import('../src/identity/password.mjs');
+  for (const p of ['1234567890', '0000000000', 'qwertyuiop', 'password12', 'Password2024!', 'jesus12345', 'hallelujah1', 'abc123abc123']) assert.ok(commonPassword(p), p);
+  for (const p of ['Tr0ub4dor&3x', '사랑의교회2024ab', 'correct horse battery', 'xK9#mQ2!pLw7']) assert.ok(!weakPassword(p, 'kim'), p);
+});

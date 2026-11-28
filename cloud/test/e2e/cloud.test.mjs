@@ -260,8 +260,11 @@ test('여러 번 틀리면 잠시 막는다 (기기 주소별 5번)', async () =
 
 test('틀린 PIN 을 많이 보내도 설치판 연결 · 출력 열쇠 로그인은 막히지 않는다', async () => {
   for (let i = 0; i < 32; i++) await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${String(100000 + i)}` }, ip: newIp() });
-  const pin = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${cred('remote').secret}` }, ip: newIp() });
-  assert.equal(pin.status, 429, 'PIN 은 교회 전체로 잠김');
+  // 교회 전체가 잠겨도 새 주소의 맞는 PIN 은 들어온다 (다시 확인 11/29 6번 — 주소마다 하루 한 번). 잠긴 동안 틀린 주소는 그날 막힘
+  const ip = newIp();
+  assert.equal((await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': '000001' }, ip })).status, 401);
+  const pin = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': `${cred('remote').secret}` }, ip });
+  assert.equal(pin.status, 429, '잠긴 동안 틀린 주소는 맞는 PIN 도 그날은 막힘');
   const bridge = await fakeBridge();
   assert.equal(bridge.ready.v, 1, '설치판은 그대로 붙음');
   const out = await req(`/outputs/main?key=${cred('output').key}`, { ip: newIp() });
