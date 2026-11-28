@@ -20,7 +20,8 @@ async function newChurch(tag) {
 }
 
 test('5번 다시: wp_session= 글자만 붙인 요청은 로그인으로 치지 않음 (서명 확인된 세션만)', { skip: !LOCAL && 'local' }, async () => {
-  const ip = newIp();
+  // 다른 시험의 newIp() 와 겹치지 않는 대역 (newIp 는 500번 뒤 되풀이 — 이 주소의 1분 막이가 뒤 시험의 로그인에 번지던 것)
+  const ip = `203.0.113.${1 + Math.floor(Math.random() * 250)}`;
   let last = 0;
   for (let i = 0; i < 320 && last !== 429; i++) last = (await req('/health', { cookie: 'wp_session=anything', ip })).status;
   assert.equal(last, 429, '아무 값이나 붙여도 로그인 없는 요청 막이(1분 300번)에 걸림');
