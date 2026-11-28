@@ -53,6 +53,9 @@ function ws(p, headers) {
   let r = await api(owner, 'GET', '/api/v1/documents/cue/cloud-cue-1');
   if (r.status === 404) r = await api(owner, 'PUT', '/api/v1/documents/cue/cloud-cue-1', cuePayload);
   for (const s of seed.songs) { const g = await api(owner, 'GET', '/api/v1/documents/song/' + s.id); if (g.status === 404) await api(owner, 'PUT', '/api/v1/documents/song/' + s.id, s); }
+  // 교회 찬양 문서 수 (웹을 열고 닫아도 늘지 않아야 함 — 예전에는 '-' 가 든 id 를 새 id 로 바꿔 올려 열 때마다 늘었다)
+  const songCount = async () => { let n = 0, cur = null; for (let i = 0; i < 200; i++) { const r = await api(owner, 'GET', '/api/v1/documents?kind=song&limit=500' + (cur ? '&cursor=' + encodeURIComponent(cur) : '')); n += ((r.json && r.json.documents) || []).length; cur = r.json && r.json.next; if (!cur) break; } return n; };
+  const songs0 = await songCount();
   const before = (await api(owner, 'GET', '/api/v1/documents/cue/cloud-cue-1')).json;
   check('견본 큐시트 문서', before && before.ok, { revision: before && before.revision });
 
@@ -187,6 +190,29 @@ function ws(p, headers) {
     check('AI (동의 안 한 기능): 주인 동의 안내', a2 && !a2.ok && /동의/.test(a2.error), a2 && a2.error);
   } else check('AI 설정 (주인)', false, aiSet);
 
+  // 예배 후 정리 (웹): 웹이 송출한 기록을 클라우드 'usage' 문서로 올리고, 설치판이 올린 그날 문서(가짜)와 합쳐 시간 표시를 만든다
+  {
+    const today = await ev("new Date().toLocaleDateString('sv')");
+    const deskId = today + '~pcE2E' + Date.now().toString(36);
+    const at = new Date(Date.now() - 3600_000).toISOString();
+    const dput = await api(owner, 'PUT', '/api/v1/documents/usage/' + encodeURIComponent(deskId), { day: today, device: 'pcE2E', app: 'desktop', rows: [{ at, kind: 'song', title: '설치판이 띄운 찬양', credit: '', cue: '주일 예배' }] });
+    await ev('window.wpUsagePush(); 1');
+    let mine = null;
+    for (let i = 0; i < 30 && !mine; i++) { await sleep(300); const l = await api(owner, 'GET', '/api/v1/documents?kind=usage&include=payload&limit=200'); mine = ((l.json && l.json.documents) || []).find((x) => x.id.startsWith(today + '~w') && x.payload && x.payload.app === 'web'); }
+    check('웹 송출 기록 → 클라우드 usage 문서 (오늘 · 이 브라우저)', dput.status === 201 && mine && mine.payload.rows.length > 0, mine && { id: mine.id, rows: mine.payload.rows.map((r) => r.title) });
+    await ev(`window.wpRecap(${JSON.stringify(today)}, ''); 1`);
+    let rc = null;
+    for (let i = 0; i < 40; i++) { await sleep(300); rc = (await dbg()).recap; if (rc && rc.cloudDay === today && rc.out[0] && !rc.cloudBusy) break; }
+    const t0 = (rc && rc.out[0]) || '';
+    // 10초 안에 잇달아 띄운 것은 마지막 하나로 묶인다 (recap::chapters) → 웹 기록 가운데 하나라도
+    const webHit = mine && mine.payload.rows.some((r) => t0.includes(r.title));
+    check('예배 후 정리 (웹): 설치판 · 웹 기록을 합쳐 순서별 시간 표시', /^0:00 설치판이 띄운 찬양/.test(t0) && webHit, { out0: t0.slice(0, 200), cloudRows: rc && rc.cloudRows, note: rc && rc.note });
+    await shot('recap');
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await api(owner, 'DELETE', '/api/v1/documents/usage/' + encodeURIComponent(deskId), null, { 'if-match': String((dput.json && dput.json.revision) || 1) });
+  }
+  { await sleep(1500); const songs1 = await songCount(); check('웹 조작 화면을 써도 교회 찬양이 늘지 않음', songs1 === songs0, { before: songs0, after: songs1 }); }
   // 5. 교회 관리(/owner): 사람 넣기 · 교회 AI 구획 (웹 조작 화면의 [교회 관리] 가 여는 화면)
   await send('Page.navigate', { url: BASE + '/owner' });
   await sleep(800);
