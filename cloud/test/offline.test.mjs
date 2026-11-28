@@ -134,14 +134,14 @@ test('교회 그림은 담고 · 영상 Range 와 자료 API 는 손대지 않�
   assert.equal(await css.text(), 'css');
 });
 
-test('나가기(POST /auth/logout): 담아 둔 페이지 · 교회 파일을 지움 (앱 껍데기는 남김)', async () => {
+test('나가기(POST /auth/logout): 담아 둔 페이지 · 교회 파일 · 앱 껍데기를 지움 (점검 1번 덧붙임 — 끼워 넣은 가짜 스크립트가 남지 않게)', async () => {
   const sw = load({ net: () => basic(html()) });
   await sw.fire('install');
   await (await sw.caches.open('wp-files-v1')).put('/api/v1/assets/a', ok());
   const r = await sw.fire('fetch', { request: sw.request('/auth/logout', { method: 'POST' }) });
   assert.equal(r, undefined, '요청은 그대로 보냄');
   assert.ok(!sw.store.has('wp-pages-v1') && !sw.store.has('wp-files-v1'));
-  assert.ok(sw.store.has('wp-shell-v1'));
+  assert.ok(!sw.store.has('wp-shell-v1'), '껍데기도 지움 (다음에 열 때 받는 대로 다시 담음)');
 });
 
 test('조작 화면 페이지에만 offline.js (둘러보기 · 로그인 전은 아님)', async () => {

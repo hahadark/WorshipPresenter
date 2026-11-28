@@ -37,7 +37,7 @@ test('출력 열쇠 주소로 열면 쿠키로 바꾸고 주소에서 열쇠를 
   assert.match(r.headers.getSetCookie().join('\n'), /HttpOnly/);
   const page = await req('/outputs/overlay', { cookie });
   assert.equal(page.status, 200);
-  assert.match(page.text, /<script src="\/cloud\/adapter\.js"><\/script>/);
+  assert.match(page.text, /<script nonce="[A-Za-z0-9]+" src="\/cloud\/adapter\.js"><\/script>/); // 점검 1번: CSP nonce
   assert.match(page.text, /\/outputs\/output\.js/, '설치판과 같은 출력 페이지');
   assert.match(page.text, /"role":"output"/);
   assert.equal(page.headers.get('cache-control'), 'no-store');
@@ -136,7 +136,7 @@ test('리모컨 PIN 로그인 · 상태는 실시간으로 받아 둔 것 · 조
   const shell = await req(`/remote?c=${CHURCH}`);
   assert.equal(shell.status, 200);
   assert.match(shell.text, /"authed":false/);
-  assert.match(shell.text, /<script src="\/remote\.js"><\/script>/);
+  assert.match(shell.text, /<script nonce="[A-Za-z0-9]+" src="\/remote\.js"><\/script>/);
   // 틀린 PIN
   const ip = newIp();
   const wrong = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': '000000' }, ip });

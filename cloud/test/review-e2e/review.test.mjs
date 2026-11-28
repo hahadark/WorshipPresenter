@@ -49,15 +49,16 @@ test('5번: 없는 교회 이름으로 틀려도 auth_failures 줄이 생기지 
 test('6번 · 20번: 새 PIN 은 8자리 · PIN 은 머리글(X-PIN)로만 로그인 (주소 ?pin= 은 안 됨)', async () => {
   const owner = await login('owner');
   const made = await req('/api/v1/credentials', { method: 'POST', cookie: owner, headers: W, body: { role: 'remote', label: `점검 ${run}` } });
-  assert.equal(made.status, 201, made.text);
-  assert.match(made.json.secret, /^[1-9]\d{7}$/, '8자리');
-  const byQuery = await req(`/r/state?pin=${made.json.secret}&c=${CHURCH}`, { ip: newIp() });
+  assert.equal(made.status, 200, made.text);
+  const c = made.json.credential;
+  assert.match(c.secret, /^[1-9]\d{7}$/, '8자리');
+  const byQuery = await req(`/r/state?pin=${c.secret}&c=${CHURCH}`, { ip: newIp() });
   assert.notEqual(byQuery.status, 200, '주소의 PIN 으로는 로그인되지 않음');
   assert.ok(!(byQuery.headers.getSetCookie?.() || []).some(c => c.startsWith('wp_session=v1')));
-  const byHeader = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': made.json.secret }, ip: newIp() });
+  const byHeader = await req(`/r/state?c=${CHURCH}`, { headers: { 'x-pin': c.secret }, ip: newIp() });
   assert.notEqual(byHeader.status, 401, byHeader.text);
   assert.ok((byHeader.headers.getSetCookie?.() || []).some(c => c.startsWith('wp_session=v1')), 'PIN 머리글로 로그인 쿠키');
-  await req(`/api/v1/credentials/${made.json.id}`, { method: 'DELETE', cookie: owner, headers: W });
+  await req(`/api/v1/credentials/${c.id}`, { method: 'DELETE', cookie: owner, headers: W });
 });
 
 test('8번: 휴대폰 링크 목록 · 끊기 → 페이지 · 연결 403 · 붙은 휴대폰도 끊김 · 다른 링크로는 같은 id · 이름을 가로채지 못함', async () => {

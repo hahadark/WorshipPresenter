@@ -16,7 +16,7 @@ test('휴대폰 링크: 쓰기 권한만 만든다 · 링크 없이는 휴대폰
   const r = await link(owner, '강단 휴대폰');
   assert.equal(r.status, 200, r.text);
   assert.match(r.json.url, /\/phonecam\?k=ph1\./);
-  assert.ok(r.json.expiresAt > Date.now() + 23 * 3600_000);
+  assert.ok(r.json.expiresAt > Date.now() + 11 * 3600_000 && r.json.expiresAt <= Date.now() + 12 * 3600_000 + 5000, '점검 8번: 기본 12시간');
   assert.equal((await req('/phonecam')).status, 403);
   assert.equal((await req('/phonecam?k=ph1.bad.bad')).status, 403);
   const page = await req(`/phonecam?k=${kOf(r.json.url)}`);
