@@ -56,7 +56,7 @@ fn t(ko: &str, en: &str) -> String {
 // ---------- 설정 ----------
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SyncConf {
-    /// 클라우드 연결이 켜져 있고(cloud.enabled) 동기화도 켰고(cloud.sync) 주소 · 열쇠가 맞음
+    /// 동기화를 켰고(cloud.sync) 주소 · 열쇠가 맞음. 송출 연결(cloud.enabled)과는 따로 — 사무실 PC 는 송출 주체로 붙지 않고 자료만 맞춘다 (점검 3)
     pub on: bool,
     pub url: String,
     pub key: String,
@@ -66,7 +66,7 @@ pub struct SyncConf {
 pub fn sync_conf(core: &Core) -> SyncConf {
     let c = crate::cloud::conf(core);
     let church = c.key.split_once('.').map(|x| x.0.to_string()).unwrap_or_default();
-    let on = c.enabled && wanted(core) && crate::cloud::key_ok(&c.key) && crate::cloud::bridge_url(&c.url).is_ok();
+    let on = wanted(core) && crate::cloud::key_ok(&c.key) && crate::cloud::bridge_url(&c.url).is_ok();
     SyncConf { on, url: c.url, key: c.key, church }
 }
 
@@ -760,6 +760,77 @@ impl State {
     }
 }
 
+// ---------- 이 PC 파일의 경계 (점검 2 · 22) ----------
+/// 클라우드로 올리거나 중계해도 되는 파일: 설치판 서버 `/lib/file`(server.rs allowed_lib_file)과 같은 곳 —
+/// 등록한 그림 · 소리 · 찬송가 폴더, 끌어다 놓은 파일, 이 프로그램 자료 폴더. 그 밖(문서 폴더의 교인 명부 같은 것)은 올리지 않는다.
+#[derive(Clone, Default, Debug)]
+pub struct Roots {
+    pub dirs: Vec<String>,
+    pub files: Vec<String>,
+}
+
+const SEP: char = if cfg!(windows) { '\\' } else { '/' };
+
+fn norm_path(s: &str) -> String {
+    let mut x = if cfg!(windows) { s.trim().replace('/', "\\").to_lowercase() } else { s.trim().to_string() };
+    while x.len() > 3 && x.ends_with(SEP) {
+        x.pop();
+    }
+    x
+}
+
+/// `\\서버\공유\…` · `//서버/…` (열면 윈도우가 그 서버에 SMB 로 붙으며 NTLM 을 보낼 수 있다)
+pub fn is_unc(s: &str) -> bool {
+    let s = s.trim();
+    s.starts_with("\\\\") || s.starts_with("//")
+}
+
+pub fn roots_of(core: &Core) -> Roots {
+    let s = core.settings.get();
+    let mut dirs = vec![core.data_dir.to_string_lossy().to_string()];
+    for k in ["imageFolders", "audioFolders", "hymnFolders"] {
+        for d in s[k].as_array().into_iter().flatten() {
+            if let Some(p) = d["path"].as_str().filter(|p| !p.trim().is_empty()) {
+                dirs.push(p.to_string());
+            }
+        }
+    }
+    let files = s["droppedFiles"].as_array().into_iter().flatten().filter_map(|d| d.as_str().or(d["path"].as_str())).filter(|p| !p.trim().is_empty()).map(String::from).collect();
+    Roots { dirs, files }
+}
+
+/// 글자만 보고(파일 시스템을 건드리지 않고) 경계 안인가. `..` 는 받지 않는다
+pub fn lexically_inside(r: &Roots, p: &str) -> bool {
+    if p.contains('\0') || p.split(['\\', '/']).any(|c| c == "..") {
+        return false;
+    }
+    let n = norm_path(p);
+    r.files.iter().any(|f| norm_path(f) == n)
+        || r.dirs.iter().any(|d| {
+            let d = norm_path(d);
+            !d.is_empty() && (n == d || n.starts_with(&format!("{d}{SEP}")) || (d.ends_with(SEP) && n.starts_with(&d)))
+        })
+}
+
+/// 경계 안의 실제 파일 (글자로 먼저 본 뒤에만 파일 시스템을 본다 → 경계 밖 UNC 는 열지 않음. 링크를 따라간 실제 경로도 경계 안이어야)
+pub fn allowed(r: &Roots, p: &Path) -> Option<PathBuf> {
+    if !p.is_absolute() || !lexically_inside(r, &p.to_string_lossy()) {
+        return None;
+    }
+    let f = std::fs::canonicalize(p).ok()?;
+    if !f.is_file() {
+        return None;
+    }
+    let ok = r.files.iter().any(|x| norm_path(x) == norm_path(&p.to_string_lossy()) && std::fs::canonicalize(x).ok().as_ref() == Some(&f))
+        || r.dirs.iter().any(|d| lexically_inside(&Roots { dirs: vec![d.clone()], files: vec![] }, &p.to_string_lossy()) && std::fs::canonicalize(d).ok().is_some_and(|root| f.starts_with(root)));
+    ok.then_some(f)
+}
+
+/// 설치판 서버 `/lib/file` 이 경로를 열기 전에 (server.rs 한 줄): 등록한 폴더 밖의 UNC 경로는 열지 않는다 (점검 22)
+pub fn unc_blocked(core: &Core, p: &str) -> bool {
+    is_unc(p) && !lexically_inside(&roots_of(core), p)
+}
+
 // ---------- 출력 자료의 파일 주소 (cloud.rs 가 부름) ----------
 #[derive(Default)]
 struct OutCache {
@@ -768,8 +839,8 @@ struct OutCache {
     salt: String,
     /// 파일 경로 → (크기, 고친 시각, 자산 id)
     known: HashMap<String, (u64, i64, String)>,
-    /// 중계 표 → 파일 경로
-    tokens: HashMap<String, String>,
+    /// 중계 표 → (파일 경로, 원래 주소)
+    tokens: HashMap<String, (String, String)>,
     /// 올려 달라고 쌓인 것 (파일 경로, 원래 주소)
     want: Vec<(String, String)>,
     /// 영상 열쇠: 가린 것 → 원래 ('주소#시각' 이라 PC 경로가 들어 있다)
@@ -781,13 +852,15 @@ fn mtime_ms(m: &std::fs::Metadata) -> i64 {
     m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-/// 클라우드로 보내는 출력 자료 한 겹: 동기화가 꺼져 있으면 그대로(1단계와 같음).
-/// 켜져 있으면 이 PC 파일 주소를 → 올린 것은 `/api/v1/assets/{id}`, 아직이면 `/lib/file?t=<표>`(설치판 중계, 경로 대신 표) + 올리기 줄에.
-pub fn for_output(mut v: Value) -> Value {
+/// 클라우드로 보내는 자료 한 겹 (출력 render · 리모컨 상태 · 웹 편집기 답). cloud.rs 가 클라우드 연결 중에만 부른다.
+/// 동기화와 상관없이 늘(점검 7): 이 PC 파일 주소 → `/lib/file?t=<표>`(설치판 중계, 경로 대신 표), 영상 열쇠도 가림.
+/// 동기화가 켜져 있으면 경계 안 파일은 올린 것이면 `/api/v1/assets/{id}?fallback=<중계>`, 아직이면 올리기 줄에.
+pub fn for_output(core: &Core, v: Value) -> Value {
+    for_output_with(&roots_of(core), &core.media_dir, v)
+}
+
+pub fn for_output_with(roots: &Roots, media_dir: &Path, mut v: Value) -> Value {
     let mut o = OUT.lock();
-    if !o.on {
-        return v;
-    }
     // 영상 열쇠(video.key = '주소#시각'): 출력 화면이 videoMeta · videoEnded 로 그대로 돌려보낸다 → 가린 열쇠로, 받을 때 되돌림(relay_command)
     if let Some(k) = v["video"]["key"].as_str().filter(|k| !k.starts_with("vk-")).map(String::from) {
         let vk = format!("vk-{}", hex(&Sha256::digest(format!("{}\u{0}{k}", o.salt).as_bytes())[..12]));
@@ -798,17 +871,25 @@ pub fn for_output(mut v: Value) -> Value {
         v["video"]["key"] = json!(vk);
     }
     let mut f = |s: &str| -> Option<String> {
-        let p = local_file(&o.media_dir, s)?;
+        let p = local_file(media_dir, s)?;
         let ps = p.to_string_lossy().to_string();
         let media = s.trim().starts_with("/media/");
         // 1단계 중계 주소: /media/… 는 이름뿐이라 그대로, 그 밖은 경로 대신 표
         let relay = if media {
             s.trim().to_string()
         } else {
-            let tok = hex(&Sha256::digest(format!("{}\u{0}{ps}", o.salt).as_bytes())[..12]);
-            o.tokens.insert(tok.clone(), ps.clone());
+            // 원래 글마다 표 하나 (같은 파일을 다른 꼴로 적은 것도 되돌릴 때 제 꼴로)
+            let tok = hex(&Sha256::digest(format!("{}\u{0}{}", o.salt, s.trim()).as_bytes())[..12]);
+            if o.tokens.len() > 5000 {
+                o.tokens.clear();
+            }
+            o.tokens.insert(tok.clone(), (ps.clone(), s.trim().to_string()));
             format!("/lib/file?t={tok}{}", ext_of(&p))
         };
+        // 파일 시스템은 동기화가 켜져 있고 경계 안일 때만 본다 (경계 밖 UNC 를 열지 않게)
+        if !o.on || !lexically_inside(roots, &ps) {
+            return (!media).then_some(relay);
+        }
         let meta = std::fs::metadata(&p).ok();
         if let Some(m) = &meta {
             if let Some((size, mt, id)) = o.known.get(&ps) {
@@ -836,8 +917,27 @@ pub fn for_output(mut v: Value) -> Value {
 pub fn relay_query(q: &Value) -> Value {
     let Some(tk) = q["t"].as_str() else { return q.clone() };
     let tok = tk.split('.').next().unwrap_or("");
-    let path = OUT.lock().tokens.get(tok).cloned().unwrap_or_default();
+    let path = OUT.lock().tokens.get(tok).map(|x| x.0.clone()).unwrap_or_default();
     json!({ "p": path })
+}
+
+/// 클라우드에서 돌아온 자료(웹 편집기 저장 · 리모컨 조작)의 가린 주소를 이 PC 의 원래 주소로 되돌린다 (for_output 의 거꾸로)
+pub fn unmask(v: &Value) -> Value {
+    fn back(o: &OutCache, s: &str) -> Option<String> {
+        let s = s.trim();
+        if let Some(t) = s.strip_prefix("/lib/file?t=") {
+            return o.tokens.get(t.split(['.', '&']).next().unwrap_or("")).map(|x| x.1.clone());
+        }
+        if s.starts_with("/api/v1/assets/") {
+            let fb = s.split_once("fallback=").map(|x| x.1.split('&').next().unwrap_or("")).map(pct_decode)?;
+            return if fb.starts_with("/media/") { Some(fb) } else { back(o, &fb) };
+        }
+        None
+    }
+    let o = OUT.lock();
+    let mut v = v.clone();
+    map_strings(&mut v, &mut |s| back(&o, s));
+    v
 }
 
 /// 출력 화면의 영상 알림(cloud.rs view_command): 가린 영상 열쇠 → 원래 열쇠
@@ -851,11 +951,13 @@ pub fn relay_command(m: &Value) -> Value {
     m
 }
 
-/// 미디어 요청 전체 (query 만 relay_query 로)
+/// 미디어 요청 전체 (query 만 relay_query 로). 클라우드에서 경로(`p`)를 바로 보내는 것은 받지 않는다 (점검 7 — 표 `t` 만)
 pub fn relay_request(m: &Value) -> Value {
     let mut m = m.clone();
     if m["query"]["t"].is_string() {
         m["query"] = relay_query(&m["query"]);
+    } else if m["query"].get("p").is_some() {
+        m["query"] = json!({});
     }
     m
 }
@@ -871,6 +973,8 @@ pub struct Report {
     /// 클라우드에서 지웠지만 이 PC 에서 고치던 것 · 쓰는 중이라 남긴 것
     pub kept: Vec<String>,
     pub errors: Vec<String>,
+    /// 클라우드 문서에 날로 적혀 온 PC 경로를 버린 수 (점검 2)
+    pub dropped: usize,
 }
 
 pub struct Engine<'a> {
@@ -883,6 +987,8 @@ pub struct Engine<'a> {
     pub assets_off: Option<String>,
     assets_off_at: Option<Instant>,
     last_sig: String,
+    /// 올려도 되는 파일의 경계 (바퀴마다 설정에서 다시)
+    roots: Roots,
     pub report: Report,
 }
 
@@ -893,7 +999,8 @@ impl<'a> Engine<'a> {
             (c.data_dir.join("cloudsync"), c.media_dir.clone())
         };
         let st = State::load(&dir, church, url);
-        Engine { core, api, st, dir, media_dir, assets_off: None, assets_off_at: None, last_sig: String::new(), report: Report::default() }
+        let roots = roots_of(&core.lock());
+        Engine { core, api, st, dir, media_dir, assets_off: None, assets_off_at: None, last_sig: String::new(), roots, report: Report::default() }
     }
 
     fn save(&self) {
@@ -905,6 +1012,7 @@ impl<'a> Engine<'a> {
     /// 한 바퀴: 못 받은 답 다시 → 받기 → 바뀐 것 올리기
     pub fn tick(&mut self) -> Result<(), ApiErr> {
         self.report = Report::default();
+        self.roots = roots_of(&self.core.lock());
         // 그림·영상 길이 없거나 한도였으면 30분마다 다시 본다
         if self.assets_off_at.is_some_and(|t| Instant::now() >= t) {
             self.assets_off = None;
@@ -1310,6 +1418,10 @@ impl<'a> Engine<'a> {
 
     /// 파일 하나 → 자산 id (upload=false 면 묻기만)
     fn asset_of(&mut self, orig: &str, p: &Path, upload: bool) -> Option<(String, String)> {
+        // 경계 밖(등록한 폴더 · 끌어다 놓은 파일 · 자료 폴더 밖)은 올리지 않는다 — 글자로 먼저 보므로 경계 밖 UNC 는 열지도 않음 (점검 2 · 22)
+        if allowed(&self.roots, p).is_none() {
+            return None;
+        }
         let meta = std::fs::metadata(p).ok().filter(|m| m.is_file())?;
         let (size, mt) = (meta.len(), mtime_ms(&meta));
         let ps = p.to_string_lossy().to_string();
@@ -1429,6 +1541,21 @@ impl<'a> Engine<'a> {
             }
             let n = if let Some(tok) = s.trim().strip_prefix("wp-local:") {
                 self.st.tokens.get(tok).cloned()
+            } else if !s.trim().starts_with("/media/") && local_file(&self.media_dir, &s).is_some() {
+                // 클라우드 문서에 이 PC 경로가 날로 적혀 옴 — 설치판이 올린 문서에는 없는 꼴(늘 자산 주소 · 가림표로 바꿔 올림).
+                // 받아 두면 그 파일이 송출 · 다시 올리기에서 클라우드로 나간다 → 버린다 (점검 2 · 22)
+                self.report.dropped += 1;
+                Some(String::new())
+            } else if s.contains("/lib/file?p=") || s.contains("file:///") {
+                let mut n = 0;
+                let mut cut = |_u: &str| -> Option<String> {
+                    n += 1;
+                    Some(String::new())
+                };
+                let a = replace_embedded(&s, "/lib/file?p=", &mut cut).unwrap_or_else(|| s.clone());
+                let b = replace_embedded(&a, "file:///", &mut cut).unwrap_or(a);
+                self.report.dropped += n;
+                Some(b)
             } else if let Some((id, ext)) = parse_asset(&s) {
                 self.local_of_asset(&id, &ext)
             } else if s.contains("/api/v1/assets/") {

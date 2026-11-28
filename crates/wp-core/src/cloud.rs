@@ -443,7 +443,7 @@ fn collect(core: &Core, sent: &mut Sent, renders: bool, draw: bool, remote: bool
     if renders {
         for c in clients(core) {
             let data = if c == "stage" { core.stage_payload() } else { core.output_payload(&c) };
-            let data = crate::cloudsync::for_output(data); // 2단계 B: 이 PC 파일 주소 → 자산 주소 · 중계 표 (동기화를 끄면 그대로)
+            let data = crate::cloudsync::for_output(core, data); // 이 PC 파일 주소 → 중계 표 · 자산 주소 (동기화와 상관없이, 점검 7)
             let k = tick_key(&data);
             if sent.render.get(&c) != Some(&k) {
                 out.push(format!(r#"{{"t":"render","client":{},"data":{data}}}"#, json!(c)));
@@ -460,7 +460,7 @@ fn collect(core: &Core, sent: &mut Sent, renders: bool, draw: bool, remote: bool
     }
     if remote {
         let v = crate::remote::state_for(core);
-        let v = crate::cloudsync::for_output(v); // 2단계 B
+        let v = crate::cloudsync::for_output(core, v); // 점검 7
         let k = tick_key(&v);
         if sent.remote != k {
             out.push(format!(r#"{{"t":"remote","data":{v}}}"#));
@@ -501,6 +501,7 @@ fn handle_request(core: &Shared, cf: &Conf, m: &Value, out: &mpsc::SyncSender<Ou
     let path = m["path"].as_str().unwrap_or("");
     let q = |k: &str| m["query"][k].as_str().unwrap_or("").to_string();
     let body = &m["body"];
+    let body = &crate::cloudsync::unmask(body); // 클라우드에 보낸 가린 주소 → 이 PC 의 원래 주소 (점검 7)
     if body.to_string().len() > BODY_MAX {
         return Some(res(id, 413, json!({ "ok": false, "error": "너무 큽니다." })));
     }
@@ -508,7 +509,7 @@ fn handle_request(core: &Shared, cf: &Conf, m: &Value, out: &mpsc::SyncSender<Ou
     match (method, path) {
         ("GET", "/r/state") => {
             if !cf.remote { return deny("리모컨"); }
-            let mut v = crate::remote::state_for(&core.lock());
+            let mut v = { let c = core.lock(); crate::cloudsync::for_output(&c, crate::remote::state_for(&c)) }; // 점검 7
             v["ok"] = json!(true);
             Some(res(id, 200, v))
         }
@@ -532,7 +533,7 @@ fn handle_request(core: &Shared, cf: &Conf, m: &Value, out: &mpsc::SyncSender<Ou
                 log::info!("클라우드 웹 편집기: {path}");
             }
             Some(match r {
-                Ok(mut v) => { v["ok"] = json!(true); res(id, 200, v) }
+                Ok(v) => { let mut v = crate::cloudsync::for_output(&c, v); v["ok"] = json!(true); res(id, 200, v) } // 점검 7: 큐시트 안 PC 경로도 가림
                 Err(e) if e == "conflict" => res(id, 409, json!({ "ok": false, "conflict": true, "error": crate::i18n::tr("그 사이 다른 곳(조작 화면이나 다른 브라우저)에서 이 큐시트를 고쳤습니다. 다시 불러온 뒤 고쳐 주세요.") })),
                 Err(e) if path == "/e/cue" => res(id, 404, json!({ "ok": false, "error": crate::i18n::tr(&e) })),
                 Err(e) => res(id, 200, json!({ "ok": false, "error": crate::i18n::tr(&e) })),
