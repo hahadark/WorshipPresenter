@@ -1,4 +1,8 @@
 {
+ "웹에서는 녹음을 글로 바꾸지 않습니다 (설치판의 음성 인식). 받아 적은 설교 글을 아래에 붙여 넣으면 그 글만 AI 로 요약합니다.": "The web version does not transcribe recordings (that is the desktop app's speech recognition). Paste a sermon transcript below and only that text is summarized by AI.",
+ "받아 적은 설교 글": "Sermon transcript",
+ "교회 클라우드에서 그날 사용 기록을 받는 중…": "Getting that day's usage log from the church cloud…",
+ "교회 클라우드의 사용 기록 {1}줄을 합쳤습니다 (설치판 · 다른 브라우저).": "Merged {1} usage log lines from the church cloud (desktop app · other browsers).",
  "교회 밖에서도 열기": "open from outside the church",
  "클라우드 주소가 올바르지 않습니다 (예: https://….workers.dev).": "The cloud address is not valid (e.g. https://….workers.dev).",
  "클라우드 주소는 https:// 로 시작해야 합니다 (연결 열쇠가 그대로 보이지 않게).": "The cloud address must start with https:// (so the connection key is not sent in the clear).",

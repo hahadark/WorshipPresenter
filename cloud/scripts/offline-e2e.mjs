@@ -253,7 +253,9 @@ async function main() {
       tierName = 'paid';
       const r = await fetch(DIRECT + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', ...W, 'cf-connecting-ip': ip() }, body: JSON.stringify({ church, secret: sec.owner }) });
       if (r.status !== 200) throw new Error('유료 로그인 실패 ' + r.status);
-      await scenario({ cookie: cookieOf(r.headers), church, link, bible: true, update: true });
+      if (!args.includes('--standby-only')) await scenario({ cookie: cookieOf(r.headers), church, link, bible: true, update: true });
+      tierName = 'standby';
+      await standbyScenario({ cookie: cookieOf(r.headers), church, bridgeKey: `${church}.${sec.bridge}` });
     }
     // 무료: 가짜 구글로 시작하기 → 주인 쿠키
     if (!only || only === 'free') {
@@ -560,6 +562,73 @@ async function scenario({ cookie, church, link, bible, update, fake, email }) {
 
   writeFileSync(join(out, `${tierName}-logs.txt`), [...main.logs, '--- output ---', ...outTab.logs, '--- service worker ---', ...b.swlog].join('\n'));
   try { cv.s.close(); } catch { /* 이미 */ }
+  b.close();
+}
+
+// ===== 점검 4 · 12: 설치판이 송출 중일 때 같은 브라우저에서 연 웹 조작 화면(대기)은 같은 브라우저 출력 탭을 덮지 않는다 =====
+async function standbyScenario({ cookie, church, bridgeKey }) {
+  const ck = cookie.join('; ');
+  const host = new URL(VIA).hostname;
+  const cue = seed().cues[0];
+  const line1 = (cue.items[1].lyrics || '').split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('['))[0];
+  const line2 = (cue.items[5].lyrics || '').split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('['))[0];
+  // 견본 큐시트 · 찬양 (앞 시나리오를 건너뛰었을 때)
+  await api(ck, 'PUT', `/api/v1/documents/cue/${CUE}`, { id: CUE, name: '오프라인 시험 예배', serviceDate: '2026-11-29', startTime: '11:00', items: cue.items, memo: '', pinned: false, template: false });
+  const b = await browser();
+  // 1) 웹 조작 화면 혼자서 찬양 한 장을 송출 → 그 출력 자료를 '설치판 화면' 으로 쓴다
+  const v = viewer(ck);
+  await v.open;
+  let ctl = await b.tab('control');
+  await ctl.setCookies(cookie, host);
+  await ctl.go(VIA + '/control/?debug=1');
+  let d = await until(async () => { const x = await ctl.dbg(); return x && x.store && x.store.ready && /Active/.test(x.cloud) ? x : null; }, 60000);
+  if (!d) { const x = await ctl.dbg(); if (x && /Standby/.test(x.cloud)) { /* 앞 실행의 설치판이 방금 끊김 — 넘겨받기 */ } }
+  await pick(ctl, 1); await ctl.click(...SEND);
+  const got = await until(() => v.q.find(m => m.t === 'render' && m.data && m.data.hasLive), 15000);
+  check('(준비) 설치판 화면으로 쓸 출력 자료', got);
+  await ctl.close();
+  const payload = got && got.data;
+  // 2) 설치판(가짜)이 송출 주체 → 같은 브라우저의 출력 탭은 클라우드로 설치판 화면을 받는다
+  const desk = new WebSocket(DIRECT.replace(/^http/, 'ws') + '/bridge', { headers: { authorization: `Bearer ${bridgeKey}` } });
+  const dq = [];
+  desk.on('message', x => { try { dq.push(JSON.parse(x.toString())); } catch { /* pong */ } });
+  await new Promise((res, rej) => { desk.once('open', res); desk.once('error', rej); });
+  await until(() => dq.find(m => m.t === 'ready'), 10000);
+  const dsend = o => desk.send(JSON.stringify(o));
+  dsend({ t: 'hello', v: 1, app: '시험 설치판', lang: 'ko', outputs: ['main'], caps: {} });
+  dsend({ t: 'render', client: 'main', data: { ...payload, version: (payload?.version || 0) + 1000 } });
+  const out = await b.tab('output');
+  await out.setCookies(cookie, host);
+  await out.go(VIA + '/outputs/main');
+  let ok = await until(async () => (await out.ev('document.body.innerText')).includes(line1), 15000);
+  check('설치판 송출이 같은 브라우저 출력 탭에 (클라우드)', ok, line1);
+  // 3) 같은 브라우저에서 웹 조작 화면을 연다 → 대기(보기 전용). 출력 탭은 설치판 화면 그대로
+  ctl = await b.tab('control-standby');
+  await ctl.go(VIA + '/control/?debug=1');
+  d = await until(async () => { const x = await ctl.dbg(); return x && x.store && x.store.ready && /Standby/.test(x.cloud) ? x : null; }, 60000);
+  check('설치판이 송출 중이면 웹 조작 화면은 대기', d, d && d.cloud);
+  await sleep(2500);
+  ok = (await out.ev('document.body.innerText')).includes(line1);
+  check('대기 웹 조작 화면을 열어도 같은 브라우저 출력 탭은 설치판 화면 그대로 (점검 4)', ok, (await out.ev('document.body.innerText')).slice(0, 60));
+  // 대기 탭에서 다른 찬양을 '송출' 해도 출력 탭에 가지 않는다
+  await pick(ctl, 5); await ctl.click(...SEND); await sleep(2500);
+  const t = await out.ev('document.body.innerText');
+  check('대기 탭의 송출은 같은 브라우저 출력 탭에 가지 않음 (점검 4)', t.includes(line1) && !t.includes(line2), t.slice(0, 60));
+  await ctl.shot('standby-band');
+  // 4) 점검 12: 설치판이 잠깐 끊긴 사이 조작 화면을 새로 고쳐도 주체가 되지 않는다 (대기 · 넘겨받기)
+  desk.close();
+  // 로컬 workerd 는 끊김을 늦게 알 수 있다 — 방이 '설치판 없음' 이 될 때까지
+  const gone = await until(async () => (await api(ck, 'GET', '/api/v1/room')).json?.source === null, 45000, 500);
+  check('(준비) 설치판이 끊김', gone);
+  const t0 = await ctl.ev('performance.timeOrigin');
+  await ctl.reload();
+  d = await until(async () => { if ((await ctl.ev('performance.timeOrigin')) === t0) return null; const x = await ctl.dbg(); return x && x.store && x.store.ready && /Standby/.test(x.cloud) ? x : null; }, 60000);
+  check('설치판이 방금 끊긴 사이 새로 고친 웹 조작 화면은 대기 (점검 12)', d && /잠깐 끊김/.test(d.cloud), d && d.cloud);
+  await sleep(2000);
+  ok = (await out.ev('document.body.innerText')).includes(line1);
+  check('그동안 출력 탭은 마지막 설치판 화면 그대로 (점검 12)', ok);
+  await ctl.shot('standby-away-band');
+  try { v.s.close(); } catch { /* 이미 */ }
   b.close();
 }
 

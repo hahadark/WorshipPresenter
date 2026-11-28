@@ -28,7 +28,7 @@ pub fn apply(core: &mut Core, seed: &Value) -> anyhow::Result<(usize, usize, usi
     core.store.reload_structure()?;
     crate::songs::ensure_schema(&core.store.db)?;
     for s in seed["songs"].as_array().into_iter().flatten() {
-        crate::songs::save_song(&core.store.db, s)?;
+        crate::songs::import_song(&core.store.db, s)?;
         ns += 1;
     }
     let mut first = None;
@@ -85,7 +85,7 @@ pub fn import_docs(core: &mut Core, docs: &Value) -> anyhow::Result<(usize, usiz
         nc += 1;
     }
     for s in docs["song"].as_array().into_iter().flatten() {
-        crate::songs::save_song(&core.store.db, s)?;
+        crate::songs::import_song(&core.store.db, s)?;
         ns += 1;
     }
     core.cues = core.store.list_cues();

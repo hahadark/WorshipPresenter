@@ -24,6 +24,7 @@ pub mod menu;
 pub mod offline; // 6단계: 서비스 워커 · IndexedDB 보관함 · '연결 끊김 · 올릴 것 N개'
 pub mod outbox; // 6단계: 올릴 줄 (POST /api/v1/sync 20개씩)
 pub mod store;
+pub mod usage;
 
 /// 브라우저 안에서 쓰는 가짜 경로 (실제 폴더가 아니라 저장소 열쇠의 앞머리)
 pub const DATA_DIR: &str = "/wp/data";
@@ -99,7 +100,7 @@ impl eframe::App for WebApp {
             let g = self.0.core.lock();
             (crate::camscan::choices(&g).iter().map(|c| json_pair(&c.device_id, &c.label)).collect::<Vec<_>>(), g.store.list_versions().iter().map(|v| v.id.clone()).collect::<Vec<_>>(), g.camera_probing())
         };
-        let s = serde_json::json!({ "search": self.0.search, "cue": cue, "focus": focus, "live": live, "cloud": format!("{:?}", cloud::state()), "cloudButtons": cloud::debug_rects(), "cloudTrace": cloud::trace_dump(), "pointer": ui.ctx().input(|i| serde_json::json!({ "down": i.pointer.any_down(), "pos": i.pointer.latest_pos().map(|p| [p.x, p.y]), "drag": i.pointer.is_decidedly_dragging(), "focused": i.focused })), "wantsPtr": ui.ctx().egui_wants_pointer_input(), "frame": ui.ctx().cumulative_frame_nr(), "aiWaiting": wp_core::web::ai::waiting(), "mediaBusy": media::busy(), "offline": offline::debug(), "store": store::debug(), "cameras": cams, "camProbing": probing, "versions": versions }).to_string();
+        let s = serde_json::json!({ "search": self.0.search, "cue": cue, "focus": focus, "live": live, "cloud": format!("{:?}", cloud::state()), "cloudButtons": cloud::debug_rects(), "cloudTrace": cloud::trace_dump(), "pointer": ui.ctx().input(|i| serde_json::json!({ "down": i.pointer.any_down(), "pos": i.pointer.latest_pos().map(|p| [p.x, p.y]), "drag": i.pointer.is_decidedly_dragging(), "focused": i.focused })), "wantsPtr": ui.ctx().egui_wants_pointer_input(), "frame": ui.ctx().cumulative_frame_nr(), "aiWaiting": wp_core::web::ai::waiting(), "mediaBusy": media::busy(), "offline": offline::debug(), "store": store::debug(), "cameras": cams, "camProbing": probing, "versions": versions, "recap": crate::recap_ui::debug(), "usage": usage::debug() }).to_string();
         DEBUG.with(|d| *d.borrow_mut() = s);
     }
 }
@@ -203,6 +204,15 @@ pub fn start() {
             let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpSaveSource"), ss.as_ref());
         }
         ss.forget();
+        // wpRecap(날짜, 받아 적은 글) → 예배 후 정리 창 (메뉴 'ai:recap' 과 같은 창) · wpUsagePush() → 사용 기록 지금 올리기
+        let rc = Closure::<dyn Fn(String, String)>::new(|day: String, text: String| crate::recap_ui::open_day(&day, &text));
+        let up = Closure::<dyn Fn()>::new(|| SHARED_DBG.with(|s| if let Some(sh) = s.borrow().as_ref() { wasm_bindgen_futures::spawn_local(usage::push(sh.clone())) }));
+        if let Some(w) = web_sys::window() {
+            let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpRecap"), rc.as_ref());
+            let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpUsagePush"), up.as_ref());
+        }
+        rc.forget();
+        up.forget();
         if let Some(w) = web_sys::window() {
             let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpAiWaiting"), aw.as_ref());
             let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpOpenCue"), oc.as_ref());
@@ -260,6 +270,7 @@ pub fn start() {
                     wp_core::hymns::install(&shared); // 백그라운드 일(run_bg)이 끝나면 코어를 다시 잡으려고 (웹은 다음 차례에 같은 스레드)
                     cloud::set_core(shared.clone());
                     cloud::set_ctx(cc.egui_ctx.clone());
+                    media::install(); // PowerPoint → 슬라이드 SVG (window.wpPptSvgs)
                     SHARED_DBG.with(|s| *s.borrow_mut() = Some(shared.clone()));
                     if authed {
                         store::cloud_start(shared.clone()); // 큐시트 · 찬양: /api/v1/documents · sync
@@ -270,6 +281,7 @@ pub fn start() {
                             live::push_all(); // 잠금이 정해지기 전에 출력 창이 달라고 한 지금 화면
                             store::kick(sb); // 잠금이 정해지기 전에 미룬 올리기
                         }); // 송출 주체 (/bridge, 주인만 · 같은 브라우저에서 한 탭만 — 6단계 탭 잠금)
+                        usage::start(shared.clone()); // 사용 기록 → 교회 클라우드 (예배 후 정리가 읽음 — 송출한 탭에만 기록이 있다)
                     } else {
                         store::start(shared.clone()); // 둘러보기 · 시험: localStorage
                     }

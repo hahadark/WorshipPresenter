@@ -121,3 +121,48 @@ test('주인이 아닌 로그인은 송출 주체로 붙지 못한다 (넘겨받
   const s = socket('/bridge', { cookie: output });
   await assert.rejects(s.opened, e => e.status === 401 || e.status === 403);
 });
+
+// 점검 12 (2026-11-28 review): 설치판이 잠깐 끊긴 사이 웹 조작 화면을 열면 그것이 주체가 되어 예배당 화면을 바꾸던 것
+test('설치판이 방금 끊긴 방에서는 웹이 저절로 주체가 되지 않는다 — 대기 + 넘겨받기, 설치판이 돌아오면 그대로 설치판', async () => {
+  const owner = await login('owner');
+  const output = await login('output');
+  const viewer = socket('/events?client=main', { cookie: output });
+  await viewer.opened;
+  // 설치판이 송출하다가 끊긴다 (예배당 인터넷이 몇 초 끊김)
+  let desk = await fakeBridge();
+  if (desk.ready.standby) { await desk.close(); desk = await fakeBridge(); }
+  render(desk, 'g1');
+  await gotRender(viewer, 'g1');
+  await desk.close();
+  await new Promise(r => setTimeout(r, 300));
+  // 그사이 누가 웹 조작 화면을 연다 → 대기 (설치판이 잠깐 끊김), 화면은 그대로
+  const { w, ready } = await webSource(owner);
+  assert.equal(ready.standby, true, '웹이 바로 주체가 되면 안 됨');
+  assert.equal(ready.active?.source, 'desktop');
+  assert.equal(ready.active?.away, true);
+  render(w, 'g2');
+  await noRender(viewer, 'g2');
+  // 설치판이 다시 붙으면 설치판이 주체, 기다리던 웹에는 '설치판이 송출 중' 으로 알린다
+  const desk2 = await fakeBridge();
+  assert.equal(desk2.ready.standby, false);
+  const st = await w.next('standby');
+  assert.equal(st.active?.source, 'desktop');
+  render(desk2, 'g3');
+  await gotRender(viewer, 'g3');
+  // 다시 끊겨도 웹은 저절로 올라가지 않는다
+  await desk2.close();
+  await new Promise(r => setTimeout(r, 300));
+  render(w, 'g4');
+  await noRender(viewer, 'g4');
+  // 주인이 넘겨받기를 누르면 그때 웹이 주체 — 그 뒤 새로 고쳐(다시 붙어)도 다시 묻지 않는다
+  w.send({ t: 'claim' });
+  const act = await w.next('active');
+  assert.equal(act.claimed, true);
+  render(w, 'g5');
+  await gotRender(viewer, 'g5');
+  await w.close();
+  await new Promise(r => setTimeout(r, 300));
+  const again = await webSource(owner);
+  assert.equal(again.ready.standby, false, '넘겨받은 뒤에는 새로 고쳐도 바로 주체');
+  await Promise.all([viewer.close(), again.w.close()]);
+});

@@ -247,3 +247,97 @@ mod tests {
         assert_eq!(iso_ms(&crate::util::iso_now()).map(|m| (now_ms() - m).abs() < 5000), Some(true));
     }
 }
+
+// ---------- 클라우드 사용 기록 문서 (웹판 · 예배 후 정리) ----------
+// 하루 · 기기 하나에 문서 하나: kind 'usage', id '<YYYY-MM-DD>~<기기>', payload { day, device, app, rows:[{at, kind, title, credit, cue}] }.
+// 설치판 동기화(cloudsync)와 웹 조작 화면이 자기 기록을 올리고, 웹의 '예배 후 정리' 가 그날 문서를 모두 모아 쓴다.
+// 웹 조작 화면의 DB 는 메모리라 다시 열면 비고, 설치판이 송출한 날은 웹에 기록이 없어서다. docs/web/recap-web.md
+
+/// 문서 id ('<날짜>~<기기>')
+pub fn day_doc_id(day: &str, device: &str) -> String {
+    let dev: String = device.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(40).collect();
+    format!("{day}~{}", if dev.is_empty() { "dev" } else { &dev })
+}
+
+/// 이 DB 의 그날 기록 → 문서 payload (줄이 없으면 None)
+pub fn day_doc(db: &Connection, day: &str, device: &str, app: &str) -> Option<Value> {
+    let rows = list(db, &Filter { from: day.into(), to: day.into(), ..Default::default() });
+    if rows.is_empty() {
+        return None;
+    }
+    let rows: Vec<Value> = rows.iter().take(2000).map(|r| serde_json::json!({ "at": r.at, "kind": r.kind, "title": r.title, "credit": r.credit, "cue": r.cue })).collect();
+    Some(serde_json::json!({ "day": day, "device": device, "app": app, "rows": rows }))
+}
+
+/// 마지막 기록 번호 (바뀐 것이 있는지 보려고)
+pub fn max_id(db: &Connection) -> i64 {
+    let _ = ensure(db);
+    db.query_row("SELECT COALESCE(MAX(id), 0) FROM UsageLog", [], |r| r.get(0)).unwrap_or(0)
+}
+
+/// after 번호 뒤에 적힌 기록이 있는 날들 (이 PC 시간대)
+pub fn days_after(db: &Connection, after: i64) -> Vec<String> {
+    let _ = ensure(db);
+    let off = crate::localtime::local_offset_ms();
+    let mut v: Vec<String> = db
+        .prepare("SELECT at FROM UsageLog WHERE id > ?")
+        .and_then(|mut st| st.query_map([after], |r| r.get::<_, String>(0)).map(|it| it.filter_map(|x| x.ok()).collect::<Vec<_>>()))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|at| iso_ms(at))
+        .map(|ms| iso_of(ms + off)[..10].to_string())
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// 문서들의 기록 → Row (같은 때 · 같은 제목은 하나로). 그날 것만이 아니라 받은 것을 모두
+pub fn rows_of_docs<'a>(docs: impl IntoIterator<Item = &'a Value>) -> Vec<Row> {
+    let mut out: Vec<Row> = vec![];
+    for d in docs {
+        for r in d["rows"].as_array().into_iter().flatten() {
+            let s = |k: &str| r[k].as_str().unwrap_or("").chars().take(300).collect::<String>();
+            if iso_ms(&s("at")).is_none() || s("title").is_empty() {
+                continue;
+            }
+            out.push(Row { id: 0, at: s("at"), kind: s("kind"), title: s("title"), credit: s("credit"), cue: s("cue") });
+        }
+    }
+    merge(out, vec![])
+}
+
+/// 두 기록 묶음을 합친다 (같은 때(초) · 같은 제목은 하나), 때 순서
+pub fn merge(a: Vec<Row>, b: Vec<Row>) -> Vec<Row> {
+    let mut v: Vec<Row> = a.into_iter().chain(b).collect();
+    v.sort_by(|x, y| x.at.cmp(&y.at).then(x.title.cmp(&y.title)));
+    v.dedup_by(|x, y| x.title == y.title && x.at.get(..19) == y.at.get(..19));
+    v
+}
+
+#[cfg(test)]
+mod doc_tests {
+    use super::*;
+    #[test]
+    fn day_doc_round_trip() {
+        let db = Connection::open_in_memory().unwrap();
+        ensure(&db).unwrap();
+        assert_eq!(max_id(&db), 0);
+        assert!(day_doc(&db, "2026-11-29", "pc1", "desktop").is_none());
+        let p = serde_json::json!({ "itemType": "song", "itemTitle": "아침 빛", "credit": "견본" });
+        let r = record(&db, &p, "주일 예배").unwrap();
+        let off = crate::localtime::local_offset_ms();
+        let day = iso_of(iso_ms(&r.at).unwrap() + off)[..10].to_string();
+        assert_eq!(days_after(&db, 0), vec![day.clone()]);
+        assert!(days_after(&db, max_id(&db)).is_empty());
+        let doc = day_doc(&db, &day, "pc1", "desktop").unwrap();
+        assert_eq!(doc["rows"][0]["title"], "아침 빛");
+        assert_eq!(day_doc_id(&day, "pc 1/x"), format!("{day}~pc1x"));
+        // 두 기기 문서 + 같은 줄이 겹쳐도 하나
+        let rows = rows_of_docs([&doc, &doc]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].kind.as_str(), rows[0].cue.as_str()), ("song", "주일 예배"));
+        let merged = merge(rows.clone(), list(&db, &Filter { from: day.clone(), to: day, ..Default::default() }));
+        assert_eq!(merged.len(), 1);
+    }
+}

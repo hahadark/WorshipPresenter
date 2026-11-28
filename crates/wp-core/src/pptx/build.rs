@@ -363,6 +363,71 @@ pub fn build_cache(data_dir: &Path, file: &str) -> Result<Value, String> {
     Ok(meta)
 }
 
+/// [웹판] 파일 없이: pptx 바이트 → 슬라이드마다 (그림을 data: 로 넣은 SVG, 슬라이드 글). 그리는 규칙은 build_into 의 slide-NNN.svg 와 같다.
+/// 브라우저가 이 SVG 를 그 PC 글꼴로 canvas 에 그려 PNG 로 만든다 (web/app/media-glue.js pptToSlideshow). docs/web/pptx-web.md
+pub struct SvgDeck {
+    pub w: f64,
+    pub h: f64,
+    pub slides: Vec<(String, String)>,
+}
+
+pub fn slide_svgs(bytes: &[u8]) -> Result<SvgDeck, String> {
+    let mut doc = Doc::open(bytes)?;
+    if doc.slides.is_empty() {
+        return Err(crate::i18n::tr("슬라이드가 없는 파일입니다.").into());
+    }
+    let mut uris: HashMap<String, String> = HashMap::new();
+    let mut out = vec![];
+    for k in 0..doc.slides.len() {
+        let slide = match doc.slide(k) {
+            Ok(s) => s,
+            Err(e) => {
+                log::warn!("슬라이드 {} 를 읽지 못함: {e}", k + 1);
+                continue;
+            }
+        };
+        let mut parts: Vec<String> = vec![];
+        let mut add = |f: &Option<Fill>| {
+            if let Some(Fill::Blip { part: Some(p), .. }) = f {
+                parts.push(p.clone());
+            }
+        };
+        add(&Some(slide.bg.clone()));
+        for sh in &slide.shapes {
+            add(&sh.fill);
+            add(&sh.pic);
+        }
+        for p in parts {
+            if uris.contains_key(&p) || !ok_ext(&ext_of(&p)) {
+                continue;
+            }
+            let (base, fx) = match p.split_once("#fx:") {
+                Some((b, f)) => (b.to_string(), Some(f.to_string())),
+                None => (p.clone(), None),
+            };
+            if let Some(b) = doc.pkg.raw(&base) {
+                let done = fx.as_deref().and_then(|f| apply_fx(b, f));
+                let mime = if done.is_some() {
+                    "image/png".to_string()
+                } else {
+                    match ext_of(&base).as_str() {
+                        "jpg" | "jpeg" => "image/jpeg".into(),
+                        "svg" => "image/svg+xml".into(),
+                        e => format!("image/{e}"),
+                    }
+                };
+                uris.insert(p, format!("data:{mime};base64,{}", crate::hymns::b64(done.as_deref().unwrap_or(b))));
+            }
+        }
+        let embed = |p: &str| uris.get(p).cloned();
+        out.push((slide_svg(&slide, &embed, &|_| false), slide_text(&slide)));
+    }
+    if out.is_empty() {
+        return Err(crate::i18n::tr("슬라이드를 그리지 못했습니다.").into());
+    }
+    Ok(SvgDeck { w: doc.w, h: doc.h, slides: out })
+}
+
 pub struct Built {
     pub w: f64,
     pub h: f64,
@@ -525,6 +590,37 @@ mod tests {
         let r = super::build_into(&std::fs::read(&f).unwrap(), &out).unwrap();
         eprintln!("슬라이드 {}장 {:?} ({}x{}pt)", r.slides.len(), t0.elapsed(), r.w, r.h);
         for t in r.texts.iter().take(3) { eprintln!("글: {}", t.chars().take(80).collect::<String>()); }
+    }
+}
+
+#[cfg(test)]
+mod web_svg_tests {
+    /// [웹판] slide_svgs 는 build_into 의 slide-NNN.svg 와 같은 그림 (그림 href 만 파일 이름 대신 data:)
+    #[test]
+    fn slide_svgs_match_build_into() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(16, 9, image::Rgba([0, 128, 255, 255]))).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        use crate::pptxout::Out;
+        let slides = [
+            Out::Text { body: "어둠이 걷히고 아침이 오네
+새 빛 비추시는 주님을 보네".into(), caption: "아침 빛".into(), title: false },
+            Out::Text { body: "주일 예배".into(), caption: "견본 교회".into(), title: true },
+            Out::Image { bytes: png.into_inner(), ext: "png", bg: "000000".into(), w: 16, h: 9 },
+        ];
+        let deck = crate::pptxout::write_pptx(&slides, "시험").unwrap();
+        let d = super::slide_svgs(&deck).unwrap();
+        let dir = std::env::temp_dir().join(format!("wp-svg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let b = super::build_into(&deck, &dir).unwrap();
+        assert_eq!(d.slides.len(), b.slides.len());
+        for (k, (svg, text)) in d.slides.iter().enumerate() {
+            let file = std::fs::read_to_string(dir.join(format!("slide-{:03}.svg", k + 1))).unwrap();
+            let strip = |s: &str| s.split("href=\"").map(|x| x.split_once('"').map(|(_, r)| r).unwrap_or(x)).collect::<Vec<_>>().join("");
+            assert_eq!(strip(svg), strip(&file), "슬라이드 {}", k + 1);
+            assert_eq!(text, &b.texts[k]);
+            assert!(!svg.contains("href=\"media-"), "그림은 data: 로");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

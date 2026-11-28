@@ -5,7 +5,8 @@
 //!   큐시트 카메라 편집칸이 그대로 돈다. 교회 중계실에 붙은 휴대폰(`/rtc/phones`)도 `phone:<id>` 로 함께. 이름(label)은 설정
 //!   `cameras[id].label` 에 남아 다른 PC 의 클라우드 출력이 이름으로 찾는다.
 //! - 파일: [파일 넣기…](띠) 또는 끌어다 놓기 → 교회 저장소(2C)에 올려 큐시트 순서로 — 그림 · 영상 · 소리(빈 화면 + 배경 음악) ·
-//!   PDF(쪽 그림 슬라이드쇼, pdf.js) · 글꼴(교회 글꼴) · PPT(올리기만, 그림은 설치판이).
+//!   PDF(쪽 그림 슬라이드쇼, pdf.js) · 글꼴(교회 글꼴) · PowerPoint(.pptx · .ppsx → 슬라이드 그림 슬라이드쇼, 아래 `install`).
+//!   .ppt · .pps(옛 형식)는 올리기만.
 //! - 휴대폰 카메라: 링크(POST /api/v1/media/phone-link)와 QR, 붙어 있는 휴대폰 목록.
 use eframe::egui::{self, Color32, Vec2};
 use eframe::wasm_bindgen::{prelude::*, JsCast as _};
@@ -24,6 +25,34 @@ struct St {
 
 thread_local! {
     static ST: RefCell<St> = RefCell::new(St::default());
+}
+
+/// `window.wpPptSvgs(Uint8Array)` → JSON 글 {ok, w, h, slides:[{svg, text}]} | {ok:false, error}.
+/// 설치판이 PowerPoint 없이 그리는 길(wp_core::pptx — 같은 파서 · 같은 SVG)로 슬라이드마다 SVG 를 만든다.
+/// 그림(PNG)은 media-glue.js 가 그 SVG 를 브라우저(그 PC 글꼴)로 canvas 에 그려 만든다 — docs/web/pptx-web.md
+pub fn install() {
+    let f = Closure::<dyn Fn(js_sys::Uint8Array) -> String>::new(|u8: js_sys::Uint8Array| {
+        let t0 = web_time::Instant::now();
+        match wp_core::pptx::build::slide_svgs(&u8.to_vec()) {
+            Ok(d) => {
+                log::info!("PPT 슬라이드 {}장 SVG ({}ms)", d.slides.len(), t0.elapsed().as_millis());
+                json!({ "ok": true, "w": d.w, "h": d.h, "slides": d.slides.iter().map(|(svg, text)| json!({ "svg": svg, "text": text })).collect::<Vec<_>>() }).to_string()
+            }
+            Err(e) => json!({ "ok": false, "error": e }).to_string(),
+        }
+    });
+    if let Some(w) = web_sys::window() {
+        let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpPptSvgs"), f.as_ref());
+    }
+    f.forget();
+}
+
+/// 글을 파일로 내려받게 한다 (브라우저: 파일 대화상자 대신). 예배 후 정리의 [저장…]
+pub fn download(name: &str, text: &str) {
+    let f = glue().and_then(|g| js_sys::Reflect::get(&g, &JsValue::from_str("download")).ok()).and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+    if let Some(f) = f {
+        let _ = f.call2(&JsValue::NULL, &JsValue::from_str(name), &JsValue::from_str(text));
+    }
 }
 
 fn glue() -> Option<JsValue> {
@@ -142,7 +171,7 @@ async fn put_all(core: Shared, hs: Vec<f64>) {
             continue;
         }
         let item = match r["kind"].as_str().unwrap_or("") {
-            "image" | "video" | "pdf" => Some(r["item"].clone()),
+            "image" | "video" | "pdf" | "pptx" => Some(r["item"].clone()),
             // 소리: 빈 화면 순서의 배경 음악으로 (설치판의 '음악' 칸과 같은 자리)
             "audio" => Some(json!({ "type": "blank", "title": r["title"], "mode": "background", "music": r["url"], "musicVolume": 0.8 })),
             _ => {

@@ -274,8 +274,19 @@ async fn load_cache() -> Option<Cache> {
     Some(Cache { docs, head: meta["head"].as_i64().unwrap_or(0), queue })
 }
 
+/// 문서 id 를 payload 에도 (문서 id 가 기준). 다른 곳(시험 · 웹 편집기 · API)이 id 없이 올린 문서를
+/// 그대로 넣으면 DB 가 새 id 를 붙이고, 그 새 id 를 새 문서로 다시 올려 열 때마다 늘었다.
+fn with_id(payload: &Value, id: &str) -> Value {
+    let mut p = payload.clone();
+    if !id.is_empty() && p.is_object() {
+        p["id"] = json!(id);
+    }
+    p
+}
+
 /// 하나만 DB 에 넣는다 (고친 곳이 다른 곳일 때 · 충돌 뒤 최신)
-fn import_one(core: &Shared, kind: &str, payload: &Value) {
+fn import_one(core: &Shared, kind: &str, id: &str, payload: &Value) {
+    let payload = &with_id(payload, id);
     let mut c = core.lock();
     let open = c.cue.as_ref().map(|q| q.id.clone());
     let _ = wp_core::web::seed::import_docs(&mut c, &json!({ kind: [payload] }));
@@ -435,7 +446,7 @@ fn open_from_cache(core: &Shared, cache: Cache) {
             continue;
         }
         if let (Some(p), Some(a)) = (p, docs[k.0.as_str()].as_array_mut()) {
-            a.push(p.clone());
+            a.push(with_id(p, &k.1));
         }
     }
     {
@@ -468,7 +479,7 @@ fn open_from_cache(core: &Shared, cache: Cache) {
         match p {
             Some(p) => {
                 let mut c = core.lock();
-                let _ = wp_core::web::seed::import_docs(&mut c, &json!({ k.0.as_str(): [p] }));
+                let _ = wp_core::web::seed::import_docs(&mut c, &json!({ k.0.as_str(): [with_id(p, &k.1)] }));
             }
             None => remove_local(core, k),
         }
@@ -517,7 +528,7 @@ async fn initial_load_inner(core: &Shared) -> Result<(), (u16, Value)> {
                 got.push((key, rev, None));
                 continue;
             }
-            docs[k].as_array_mut().unwrap().push(d["payload"].clone());
+            docs[k].as_array_mut().unwrap().push(with_id(&d["payload"], &key.1));
             got.push((key, rev, Some(d["payload"].clone())));
         }
     }
@@ -769,7 +780,7 @@ async fn resolve(core: &Shared, c: Conflict) {
     match (&c.mine, cur_alive) {
         (Some(mine), true) => {
             // 원래 자리 = 클라우드 판
-            import_one(core, &k.0, &cur["payload"]);
+            import_one(core, &k.0, &k.1, &cur["payload"]);
             let cur_s = exported(core).get(&k).map(|v| v.to_string());
             CL.with(|cl| cl.borrow_mut().book.accept(&k, rev.unwrap_or(0), cur_s.clone()));
             save(core, vec![Persist::PutDoc(k.clone(), rev.unwrap_or(0), Some(cur["payload"].clone()))]).await;
@@ -779,11 +790,11 @@ async fn resolve(core: &Shared, c: Conflict) {
             // 이 화면의 것 = 새 id 의 '○○ (충돌 사본 HH:MM)' (다음 줄 쓰기에서 새 문서로 올라감)
             let mut copy = mine.clone();
             let new_id = wp_core::util::short_id(if k.0 == "cue" { "c" } else { "s" });
-            copy["id"] = json!(new_id);
+            copy["id"] = json!(new_id.clone());
             let name = mine[name_key].as_str().unwrap_or("").to_string();
             let suffix = if wp_core::i18n::is_en() { format!(" (conflict copy {})", hhmm()) } else { format!(" (충돌 사본 {})", hhmm()) };
             copy[name_key] = json!(format!("{name}{suffix}"));
-            import_one(core, &k.0, &copy);
+            import_one(core, &k.0, &new_id, &copy);
             core.lock().notify(format!("다른 곳에서 먼저 고친 '{name}' — 원래 자리에 최신 것을 불러왔고, 이 화면에서 고친 것은 '{name}{suffix}' 으로 남겼습니다. 둘 중 고르세요."), "error");
         }
         (Some(mine), false) => {
@@ -800,7 +811,7 @@ async fn resolve(core: &Shared, c: Conflict) {
         }
         (None, true) => {
             // 이 화면에서 지웠는데 다른 곳에서 고침 → 클라우드 판으로 되살림
-            import_one(core, &k.0, &cur["payload"]);
+            import_one(core, &k.0, &k.1, &cur["payload"]);
             let text = exported(core).get(&k).map(|v| v.to_string());
             CL.with(|cl| cl.borrow_mut().book.accept(&k, rev.unwrap_or(0), text));
             save(core, vec![Persist::PutDoc(k.clone(), rev.unwrap_or(0), Some(cur["payload"].clone()))]).await;
@@ -864,7 +875,7 @@ async fn pull(core: Shared) {
                 CL.with(|c| c.borrow_mut().book.accept(&k, rev, None));
                 ops.push(Persist::PutDoc(k, rev, None));
             } else if ch["payload"].is_object() {
-                import_one(&core, kind, &ch["payload"]);
+                import_one(&core, kind, &k.1, &ch["payload"]);
                 ops.push(Persist::PutDoc(k.clone(), rev, Some(ch["payload"].clone())));
                 imported.push((k, rev));
             }

@@ -131,11 +131,30 @@ pub fn get_song(db: &Connection, id: &str) -> Option<Value> {
 }
 
 pub fn save_song(db: &Connection, s: &Value) -> Result<Value> {
+    let id = s["id"].as_str().filter(|x| valid_id(x)).map(String::from).unwrap_or_else(|| short_id("s"));
+    save_song_as(db, s, id)
+}
+
+/// 다른 곳(웹판 클라우드 문서 · 견본)에서 받은 찬양을 **그 id 그대로** 넣는다.
+/// save_song 은 영문 · 숫자 id 만 받아 'sample-song-1' 같은 문서 id 를 새 id 로 바꾸는데,
+/// 웹판은 그 새 id 를 새 문서로 올려 열 때마다 찬양이 늘었다. 클라우드 문서 id 규칙(cloud/src/data/routes.mjs ID_RE)이면 그대로 쓴다.
+pub fn import_song(db: &Connection, s: &Value) -> Result<Value> {
+    match s["id"].as_str().filter(|x| doc_id_ok(x)) {
+        Some(id) => save_song_as(db, s, id.to_string()),
+        None => save_song(db, s),
+    }
+}
+
+fn doc_id_ok(s: &str) -> bool {
+    let mut cs = s.chars();
+    (1..=128).contains(&s.len()) && cs.next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') && cs.all(|c| c.is_ascii_alphanumeric() || "_.:~@-".contains(c))
+}
+
+fn save_song_as(db: &Connection, s: &Value, id: String) -> Result<Value> {
     let title = cut(s["title"].as_str().unwrap_or(""), 200).trim().to_string();
     if title.is_empty() {
         bail!("찬양 제목을 입력하세요.");
     }
-    let id = s["id"].as_str().filter(|x| valid_id(x)).map(String::from).unwrap_or_else(|| short_id("s"));
     // arrangements · 곡 정보(Key · 박자 · BPM)를 안 보내면 저장해 둔 것을 그대로 (가사 찾기·큐시트에서 저장할 때 지우지 않게)
     let old = if s.get("arrangements").is_none() || SONG_META.iter().any(|(_, k)| s.get(*k).is_none()) { get_song(db, &id) } else { None };
     let keep = if s.get("arrangements").is_none() { old.as_ref().map(|x| x["arrangements"].clone()).unwrap_or(json!([])) } else { s["arrangements"].clone() };
@@ -256,6 +275,24 @@ mod tests {
         assert_eq!(s["key"], "");
         assert_eq!(meta_line(&s), "4/4 · BPM 70");
         assert_eq!(meta_line(&json!({})), "");
+    }
+
+    #[test]
+    fn import_keeps_cloud_doc_id() {
+        let db = Connection::open_in_memory().unwrap();
+        ensure_schema(&db).unwrap();
+        // 클라우드 문서 id ('-' 포함)는 그대로 — 두 번 넣어도 하나 (웹판에서 열 때마다 찬양이 늘던 것)
+        for _ in 0..2 {
+            let s = import_song(&db, &json!({ "id": "sample-song-1", "title": "아침 빛", "lyrics": "가" })).unwrap();
+            assert_eq!(s["id"], "sample-song-1");
+        }
+        assert_eq!(list_songs(&db, "").len(), 1);
+        // 규칙에 안 맞는 id 는 예전처럼 새 id
+        let s = import_song(&db, &json!({ "id": "-bad id", "title": "x" })).unwrap();
+        assert_ne!(s["id"], "-bad id");
+        // 설치판 저장(save_song)은 그대로: 영문 · 숫자 id 만
+        let s = save_song(&db, &json!({ "id": "a-b-c-d", "title": "y" })).unwrap();
+        assert_ne!(s["id"], "a-b-c-d");
     }
 
     #[test]

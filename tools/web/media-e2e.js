@@ -73,6 +73,8 @@ function wsock(p, headers) {
   files['시험 영상.webm'] = fs.readFileSync(webm);
   files['시험 소리.mp3'] = fs.readFileSync(mp3);
   files['시험 주보.pdf'] = tinyPdf();
+  // PowerPoint: 시험용으로 만든 3장짜리 (가사 · 소식 + 그림 · 도형 위 구절, tools/web/fixtures)
+  files['시험 찬양.pptx'] = fs.readFileSync(path.join(__dirname, 'fixtures', 'worship-sample.pptx'));
 
   const owner = await login('owner');
   // 견본 큐시트 (cloud-e2e.js 와 같은 것)
@@ -116,7 +118,7 @@ function wsock(p, headers) {
   const b = d.cloudButtons || {};
   check('띠에 [파일 넣기…] · [휴대폰 카메라…]', b.files && b.phone, b);
 
-  // 1. 파일 넣기: 그림 · 영상 · 소리 · PDF → 교회 저장소 → 큐시트 끝
+  // 1. 파일 넣기: 그림 · 영상 · 소리 · PDF · PowerPoint → 교회 저장소 → 큐시트 끝
   const hs = [];
   for (const [name, buf] of Object.entries(files)) {
     const h = await P.ev(`window.wpMedia.take(${JSON.stringify(name)}, Uint8Array.from(atob(${JSON.stringify(buf.toString('base64'))}), c => c.charCodeAt(0)), '')`);
@@ -124,10 +126,19 @@ function wsock(p, headers) {
   }
   await P.ev(`window.wpPutFiles(${JSON.stringify(JSON.stringify(hs))}); 1`);
   let sawBusy = false;
-  for (let i = 0; i < 120; i++) { await sleep(250); d = await dbg(); if (d.mediaBusy > 0) sawBusy = true; if (d.cue.items.length >= n0 + 4 && d.mediaBusy === 0) break; }
+  for (let i = 0; i < 120; i++) { await sleep(250); d = await dbg(); if (d.mediaBusy > 0) sawBusy = true; if (d.cue.items.length >= n0 + 5 && d.mediaBusy === 0) break; }
   const added = d.cue.items.slice(n0);
-  check('파일 넣기 → 순서 4개 (그림 · 영상 · 소리 · PDF)', added.length === 4, added.map((x) => x.type + ':' + x.title));
-  const img = added.find((x) => x.type === 'image'), vid = added.find((x) => x.type === 'video'), pdf = added.find((x) => x.type === 'slideshow'), snd = added.find((x) => x.type === 'blank');
+  check('파일 넣기 → 순서 5개 (그림 · 영상 · 소리 · PDF · PowerPoint)', added.length === 5, added.map((x) => x.type + ':' + x.title));
+  const img = added.find((x) => x.type === 'image'), vid = added.find((x) => x.type === 'video'), pdf = added.find((x) => x.type === 'slideshow' && x.pdf), snd = added.find((x) => x.type === 'blank');
+  const ppt = added.find((x) => x.type === 'slideshow' && x.pptx);
+  check('PowerPoint → 슬라이드 그림 슬라이드쇼 (3장 · 슬라이드 글)', ppt && ppt.images.length === 3 && /아침이 오네/.test((ppt.texts || [])[0] || ''), ppt && { images: ppt.images, texts: ppt.texts });
+  if (ppt) { // 슬라이드 그림: 1920 폭 PNG
+    const r = await fetch(BASE + ppt.images[0], { headers: { cookie: owner.join('; ') } });
+    const b = Buffer.from(await r.arrayBuffer());
+    const w = b.length > 24 ? b.readUInt32BE(16) : 0, h = b.length > 24 ? b.readUInt32BE(20) : 0;
+    check('PowerPoint 슬라이드 그림을 받을 수 있음 (PNG 1920×1080)', r.status === 200 && w === 1920 && h === 1080, { status: r.status, w, h });
+    fs.writeFileSync(path.join(out, 'pptx-slide-1.png'), b);
+  }
   check('그림 순서는 교회 저장소 주소', img && /^\/api\/v1\/assets\//.test(img.image), img && img.image);
   check('영상 순서는 교회 저장소 주소', vid && /^\/api\/v1\/assets\//.test(vid.file), vid && vid.file);
   check('PDF → 쪽 그림 슬라이드쇼 (2쪽)', pdf && pdf.pdf === true && pdf.images.length === 2, pdf && pdf.images);
@@ -165,6 +176,18 @@ function wsock(p, headers) {
   }
   check('출력 탭에 PDF 쪽 그림', pimg && (pimg.w > 0 || /assets/.test(String(pimg))), pimg);
   await O.shot('out-pdf');
+  await P.send('Page.bringToFront');
+  // 2-3. PowerPoint 슬라이드쇼 → 출력 탭에 첫 슬라이드 그림
+  let simg = null;
+  const pptFirst = ppt ? ppt.images[0] : '-';
+  for (let k = 0; k < 2 && !(simg && simg.w > 0); k++) {
+    await P.send('Page.bringToFront');
+    await sendRow(n0 + 4);
+    await O.send('Page.bringToFront');
+    for (let i = 0; i < 15 && !(simg && simg.w > 0); i++) { await sleep(300); simg = await O.ev(`(()=>{ const i=[...document.querySelectorAll('img')].find(x=>x.src.includes(${JSON.stringify(pptFirst)})); return i ? {w:i.naturalWidth, h:i.naturalHeight} : null })()`); }
+  }
+  check('출력 탭에 PowerPoint 슬라이드 그림', simg && simg.w === 1920, simg);
+  await O.shot('out-pptx');
   await P.send('Page.bringToFront');
 
   // 3. 카메라: 카메라 설정 창 · 이 페이지가 찾기(가짜 카메라) → 순서 → 출력 탭에서 이름으로 열림

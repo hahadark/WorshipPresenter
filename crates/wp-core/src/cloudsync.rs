@@ -703,6 +703,12 @@ pub struct State {
     pub tokens: BTreeMap<String, String>,
     /// 처음 전체 올리기를 마쳤나
     pub seeded: bool,
+    /// 사용 기록(UsageLog)을 클라우드 'usage' 문서로 올린 마지막 번호 (웹판 '예배 후 정리' 가 읽음, usage::day_doc)
+    #[serde(default)]
+    pub usage_max: i64,
+    /// usage 문서 id → 판
+    #[serde(default)]
+    pub usage_rev: BTreeMap<String, i64>,
 }
 
 impl State {
@@ -907,7 +913,61 @@ impl<'a> Engine<'a> {
         self.flush_outbox()?;
         self.pull()?;
         self.push_local()?;
+        if let Err(e) = self.push_usage() {
+            log::warn!("클라우드 동기화: 사용 기록을 올리지 못함 (다음에 다시): {e:?}");
+        }
         self.publish_out();
+        Ok(())
+    }
+
+    /// 사용 기록 → 클라우드 'usage' 문서 (하루 · 이 PC 하나에 문서 하나, 최근 30일만). 받지는 않는다 —
+    /// 웹 조작 화면의 '예배 후 정리' 가 설치판이 송출한 날도 볼 수 있게. 맞추는 문서(KINDS)와 따로 둔다.
+    fn push_usage(&mut self) -> Result<(), ApiErr> {
+        let (max, docs) = {
+            let c = self.core.lock();
+            let db = &c.store.db;
+            let max = crate::usage::max_id(db);
+            if max <= self.st.usage_max {
+                return Ok(());
+            }
+            let off = crate::localtime::local_offset_ms();
+            let since = crate::usage::iso_of(now_ms() + off - 30 * 86_400_000)[..10].to_string();
+            let days: Vec<String> = crate::usage::days_after(db, self.st.usage_max).into_iter().filter(|d| *d >= since).collect();
+            let docs: Vec<(String, Value)> = days.iter().filter_map(|d| crate::usage::day_doc(db, d, &self.st.device, "desktop").map(|p| (crate::usage::day_doc_id(d, &self.st.device), p))).collect();
+            (max, docs)
+        };
+        let mut all_ok = true;
+        for chunk in docs.chunks(BATCH) {
+            let batch: Vec<Mutation> = chunk
+                .iter()
+                .map(|(id, p)| Mutation { mutation_id: self.st.next_id(), kind: "usage".into(), id: id.clone(), op: "put".into(), base: *self.st.usage_rev.get(id).unwrap_or(&0), payload: Some(p.clone()), hash: String::new(), partial: false })
+                .collect();
+            let r = self.api.push(&batch.iter().map(Mutation::wire).collect::<Vec<_>>())?;
+            let res = r["results"].as_array().cloned().unwrap_or_default();
+            for m in &batch {
+                let x = res.iter().find(|x| x["mutationId"] == m.mutation_id.as_str()).cloned().unwrap_or(Value::Null);
+                match x["status"].as_str().unwrap_or("") {
+                    "applied" | "duplicate" => {
+                        self.st.usage_rev.insert(m.id.clone(), x["revision"].as_i64().unwrap_or(m.base + 1));
+                    }
+                    // 판이 다름(다시 깐 PC 등) → 클라우드 판으로 다음에 다시
+                    "conflict" => {
+                        self.st.usage_rev.insert(m.id.clone(), x["current"]["revision"].as_i64().unwrap_or(0));
+                        all_ok = false;
+                    }
+                    // 클라우드에서 지움 → 다음에 새로 만들기
+                    "missing" => {
+                        self.st.usage_rev.remove(&m.id);
+                        all_ok = false;
+                    }
+                    _ => all_ok = false,
+                }
+            }
+        }
+        if all_ok {
+            self.st.usage_max = max;
+        }
+        self.save();
         Ok(())
     }
 

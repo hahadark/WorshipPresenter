@@ -899,3 +899,35 @@ fn e2e_local_cloud() {
     println!("나눠 올린 영상 Range 받기 3곳 같음");
     println!("끝에서 끝 통과");
 }
+
+/// 사용 기록 → 'usage' 문서 (하루 · 이 PC 하나). 바뀐 것이 없으면 다시 안 올리고, 새 기록이면 같은 문서를 판 올려 고친다
+#[test]
+fn usage_log_goes_up_as_day_documents() {
+    let _serial = SERIAL.lock();
+    let (core, dir) = temp_core("usage");
+    let fake = Fake::default();
+    let mut eng = Engine::new(&core, &fake, "sample", URL);
+    eng.tick().unwrap();
+    assert!(fake.live("usage").is_empty(), "기록이 없으면 문서도 없다");
+    let row = crate::usage::record(&core.lock().store.db, &json!({ "itemType": "song", "itemTitle": "아침 빛", "credit": "견본" }), "주일 예배").unwrap();
+    eng.tick().unwrap();
+    let docs = fake.live("usage");
+    assert_eq!(docs.len(), 1, "{docs:?}");
+    let (id, p) = &docs[0];
+    let day = crate::usage::iso_of(crate::usage::iso_ms(&row.at).unwrap() + crate::localtime::local_offset_ms())[..10].to_string();
+    assert!(id.starts_with(&format!("{day}~pc")), "{id}");
+    assert_eq!((p["day"].as_str(), p["app"].as_str(), p["rows"][0]["title"].as_str()), (Some(day.as_str()), Some("desktop"), Some("아침 빛")));
+    let pushes = fake.pushes.get();
+    eng.tick().unwrap();
+    assert_eq!(fake.pushes.get(), pushes, "바뀐 것이 없으면 안 올린다");
+    crate::usage::record(&core.lock().store.db, &json!({ "itemType": "bible", "itemTitle": "요한복음 3:16" }), "주일 예배").unwrap();
+    eng.tick().unwrap();
+    let docs = fake.live("usage");
+    assert_eq!(docs.len(), 1, "같은 날은 같은 문서");
+    assert_eq!(docs[0].1["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(fake.get("usage", &docs[0].0).unwrap().rev, 2);
+    // 사용 기록 문서는 맞추는 문서가 아니다: 지우기를 보내지 않고 이 PC 로 받지도 않는다
+    assert!(local_docs(&core.lock()).keys().all(|k| !k.starts_with("usage/")));
+    drop(eng);
+    let _ = std::fs::remove_dir_all(dir);
+}
