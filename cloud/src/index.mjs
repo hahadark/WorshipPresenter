@@ -68,7 +68,12 @@ async function handle(request, env) {
 
   // 점검 5번: 로그인 없는 요청(쿠키 · 열쇠 없음)은 주소마다 1분에 MEM_LIMITS.anon 번까지 (isolate 메모리 — D1 을 쓰지 않음).
   // Worker 요청 수 자체를 막는 것은 유료 플랜이나 사용자 도메인의 속도 제한 규칙 몫 (docs/web/security.md)
-  if (!(request.headers.get('cookie') || '').includes(`${auth.COOKIE}=`) && !request.headers.get('authorization')) {
+  // 다시 확인(11/29): 쿠키에 'wp_session=' 글자만 있으면 지나가던 것 → 서명 · 만료가 맞는 세션만 (HMAC 하나, D1 없음).
+  // 열쇠 머리글도 '교회.열쇠' 모양일 때만 (틀린 열쇠는 verify 의 틀린 로그인 막이가 센다)
+  const tok = auth.cookies(request)[auth.COOKIE];
+  const signed = tok ? await auth.readToken(env, tok) : null;
+  const bearer = auth.splitKey((request.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''));
+  if (!signed && !bearer) {
     const lim = Number(env.ANON_PER_MINUTE) > 0 ? Number(env.ANON_PER_MINUTE) : guard.MEM_LIMITS.anon;
     if (guard.throttled('anon', ipOf(request), lim)) return fail(429, '요청이 너무 많습니다. 잠시 뒤에 다시 해 보세요.');
   }

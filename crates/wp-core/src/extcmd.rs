@@ -488,6 +488,8 @@ mod tests {
         assert_eq!(c.video_duration("/media/test.mp4"), None);
         respond(&mut c, "videoMeta", &json!({ "key": key, "duration": 125.5 }));
         assert_eq!(c.video_duration("/media/test.mp4"), Some(125.5));
+        // 출력 자료에도 알게 된 길이가 실린다 (클라우드 중계실이 '영상 끝남' 을 가늠하는 송출 주체 쪽 값 — 점검 17번 다시 확인)
+        assert_eq!(c.video_payload()["duration"], json!(125.5));
         for d in [None, Some(0.0), Some(-1.0), Some(f64::NAN), Some(f64::INFINITY)] {
             c.video_meta(&key, d);
         }

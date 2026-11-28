@@ -55,6 +55,8 @@ export async function churchExists(env, church) {
 
 /** PIN: 교회 전체 15분에 30번 → 15분 잠금(기존) + 하루 PIN_DAY 번 → 그날(24시간) 새 PIN 로그인 막음 */
 export const PIN_DAY = 200;
+/** 잠긴 동안 주소마다 한 번 (틀리면 그날 그 주소는 막힘) — PIN · 쉬운 로그인 계정 한도가 같이 쓴다 */
+export const PROBE_RULE = { step: 1, lock: DAY, max: DAY, window: DAY };
 export const PIN_RULES = {
   pins: { step: 30, lock: 15 * 60_000, max: 15 * 60_000 },
   pinday: { step: PIN_DAY, lock: DAY, max: DAY, window: DAY },

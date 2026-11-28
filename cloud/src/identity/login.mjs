@@ -55,6 +55,12 @@ async function noteFailure(env, scope, now, step, lock, ip) {
 }
 /** 쉬운 로그인이 한 이름으로 보는 교회 수 (만들 때도 이만큼만 — identity/index.mjs create) */
 export const LOGIN_NAME_MAX = 5;
+/**
+ * 다시 확인(11/29) 15번: 계정(로그인 이름)마다의 한도 — 이름 전역 잠금은 두지 않고(남이 잠가 버리지 못하게),
+ *  - 계정 · 주소마다 5번 틀리면 잠깐 막음(30초부터 두 배),
+ *  - 계정 하루 LOGIN_DAY 번 틀리면 그날은 주소마다 한 번만 맞혀 볼 수 있음(틀린 주소는 그날 그 계정에 막힘). 진짜 사람은 새 주소에서 맞는 비밀번호로 들어온다.
+ */
+export const LOGIN_DAY = 50;
 
 // ---------- 세션 ----------
 function sessionCookie(request, token, remember) {
@@ -164,8 +170,10 @@ async function passwordLogin(request, env, url) {
   const password = typeof a.password === 'string' ? a.password : '';
   if (!validLogin(login) || !password || password.length > 200) return fail(401, BAD);
   const now = Date.now();
-  const ip = ipOf(request), ipScope = `pip:${ip}`;
-  if (await locked(env, ipScope, now, ip)) return fail(429, '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.');
+  const ip = ipOf(request), ipScope = `pip:${ip}`, acctIp = `pacct:${login}:${ip}`, acctDay = `pday:${login}`, probe = `pprobe:${login}:${ip}`;
+  if ((await locked(env, ipScope, now, ip)) || (await locked(env, acctIp, now, ip))) return fail(429, '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.');
+  const guarded = !!(await guard.lockedUntil(env, '*', acctDay, now));
+  if (guarded && (await guard.lockedUntil(env, '*', probe, now))) return fail(429, '이 이름으로 틀린 시도가 많아 오늘은 이 기기에서 더 해 볼 수 없습니다. 다른 기기나 교회 ID 로그인(고급)을 쓰거나 주인에게 비밀번호를 새로 받으세요.');
   const subject = `pw:${login}`;
   const rows = (await env.DB.prepare(
     'SELECT m.* FROM members m JOIN churches h ON h.id = m.church_id WHERE m.subject = ?1 AND m.disabled_at IS NULL AND h.disabled_at IS NULL ORDER BY m.created_at LIMIT ' + LOGIN_NAME_MAX,
@@ -177,6 +185,9 @@ async function passwordLogin(request, env, url) {
   }
   if (!list.length) {
     await noteFailure(env, ipScope, now, 5, 30_000, ip);
+    await guard.noteFailure(env, '*', acctIp, now, { step: 5, lock: 30_000 });
+    await guard.noteFailure(env, '*', acctDay, now, { step: LOGIN_DAY, lock: 86400_000, max: 86400_000, window: 86400_000 });
+    if (guarded) await guard.noteFailure(env, '*', probe, now, guard.PROBE_RULE);
     return fail(401, BAD);
   }
   const r = await finish(env, request, list, { remember: a.remember !== false, via: 'password', next: a.next });

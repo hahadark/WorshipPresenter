@@ -137,11 +137,15 @@ export async function verify(env, church, secret, roles, ip, now = Date.now()) {
   const scopes = pinLike ? [`ip:${ip || '-'}`, 'pins', 'pinday'] : [`ip:${ip || '-'}`];
   // D1 앞의 메모리 막이: 한 주소가 1분에 여러 번 틀리면 D1 을 읽지도 쓰지도 않고 막는다
   if (guard.throttled('fail', ip || '-', guard.MEM_LIMITS.failures, now, false)) return { ok: false, status: 429, error: '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.' };
-  for (const s of scopes) {
-    if (await guard.lockedUntil(env, church, s, now)) {
-      return { ok: false, status: 429, error: s === 'pins' || s === 'pinday'
-        ? 'PIN 을 여러 번 틀린 요청이 많아 이 교회의 새 PIN 로그인을 잠시 막았습니다. 이미 로그인한 기기는 그대로 됩니다. 주인 화면에서 PIN 을 새로 만들 수 있습니다.'
-        : '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.' };
+  const busy = { ok: false, status: 429, error: '여러 번 틀렸습니다. 잠시 뒤에 다시 해 보세요.' };
+  if (await guard.lockedUntil(env, church, scopes[0], now)) return busy;
+  // 다시 확인(11/29) 6번: 교회 전체 PIN 잠금(15분 30번 · 하루 200번)에 걸려도 진짜 리모컨은 들어오게 — 잠긴 동안에는
+  // 주소마다 하루 한 번만 맞혀 볼 수 있다(probe). 맞으면 들어오고, 틀리면 그 주소는 그날 막힌다. 맞히는 쪽은 주소 수만큼만 해 볼 수 있다
+  let probe = '';
+  if (pinLike && ((await guard.lockedUntil(env, church, 'pins', now)) || (await guard.lockedUntil(env, church, 'pinday', now)))) {
+    probe = `probe:${ip || '-'}`;
+    if (await guard.lockedUntil(env, church, probe, now)) {
+      return { ok: false, status: 429, error: 'PIN 을 여러 번 틀린 요청이 많아 이 교회의 PIN 로그인을 막고 있습니다. 이 기기는 오늘 한 번 틀려 내일 다시 됩니다. 이미 로그인한 기기는 그대로 되고, 주인 계정으로 로그인한 휴대폰은 PIN 없이 리모컨이 됩니다.' };
     }
   }
   const hashes = await Promise.all(roles.map(r => credHash(env, church, r, secret)));
@@ -163,6 +167,7 @@ export async function verify(env, church, secret, roles, ip, now = Date.now()) {
       await guard.noteFailure(env, church, 'pins', now, guard.PIN_RULES.pins);
       await guard.noteFailure(env, church, 'pinday', now, guard.PIN_RULES.pinday);
     }
+    if (probe) await guard.noteFailure(env, church, probe, now, guard.PROBE_RULE);
   }
   return bad;
 }
