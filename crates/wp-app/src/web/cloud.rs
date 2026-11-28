@@ -130,6 +130,8 @@ struct Bridge {
     core: Shared,
     delay: i32,
     viewers: usize,
+    /// 클라우드가 이 탭을 주체/대기로 알려 주었거나, 붙기가 실패했다(= 끊김) — 그 전에는 같은 브라우저 출력에도 보내지 않는다 (점검 4)
+    known: bool,
 }
 
 #[derive(Default)]
@@ -147,6 +149,36 @@ fn with<R>(f: impl FnOnce(&mut Bridge) -> R) -> Option<R> {
 
 pub fn state() -> State {
     with(|b| b.state.clone()).unwrap_or_default()
+}
+
+// ---------- 같은 브라우저 출력 탭으로 보내도 되는가 (점검 4) ----------
+// 클라우드에서 대기(보기 전용)면 같은 브라우저 출력 탭(BroadcastChannel 'wp-live')에도 보내지 않는다 — 설치판 화면을 덮지 않게.
+// 끊겨서 모를 때(잇는 중 · 꺼짐)는 보낸다(인터넷 없이 같은 PC 송출, 6단계). 다만 이 브라우저가 최근(10분 안)
+// 대기였으면 보내지 않는다 — 설치판이 송출하던 예배 중 인터넷이 끊겨도 웹이 같은 PC 출력 탭을 덮지 않게 (새로 고쳐도 남게 localStorage)
+const STANDBY_KEEP_MS: f64 = 600_000.0;
+
+fn standby_key() -> String {
+    format!("wp-standby:{}", church())
+}
+
+fn mark_standby(on: bool) {
+    let Some(st) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else { return };
+    let _ = if on { st.set_item(&standby_key(), &js_sys::Date::now().to_string()) } else { st.remove_item(&standby_key()) };
+}
+
+fn recently_standby() -> bool {
+    let Some(st) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else { return false };
+    st.get_item(&standby_key()).ok().flatten().and_then(|v| v.parse::<f64>().ok()).is_some_and(|at| js_sys::Date::now() - at < STANDBY_KEEP_MS)
+}
+
+/// 같은 브라우저 출력 탭에 보내도 되는가: 주체면 예, 대기면 아니오, 끊김(잇는 중 · 꺼짐)이면 최근에 대기가 아니었을 때만
+pub fn local_ok() -> bool {
+    match state() {
+        State::Active { .. } => true,
+        State::Standby { .. } => false,
+        State::Connecting => with(|b| b.known).unwrap_or(true) && !recently_standby(),
+        State::Off => !recently_standby(),
+    }
 }
 
 /// 지금 클라우드 출력으로 보내도 되는가 (주체일 때만)
@@ -206,7 +238,7 @@ pub fn start_bridge(core: Shared) {
     if !authed() || !can("source") {
         return;
     }
-    BR.with(|b| *b.borrow_mut() = Some(Bridge { ws: None, state: State::Connecting, core, delay: 1000, viewers: 0 }));
+    BR.with(|b| *b.borrow_mut() = Some(Bridge { ws: None, state: State::Connecting, core, delay: 1000, viewers: 0, known: false }));
     connect();
 }
 
@@ -248,6 +280,7 @@ fn connect() {
         with(|b| {
             b.ws = None;
             b.state = State::Connecting;
+            b.known = true; // 붙지 못했다/끊겼다 — 인터넷 없이 같은 PC 송출로
         });
         retry();
     });
@@ -305,12 +338,16 @@ pub fn trace_dump() -> Vec<String> {
 fn on_message(m: Value) {
     match m["t"].as_str().unwrap_or("") {
         "ready" => {
-            with(|b| b.delay = 1000);
+            with(|b| {
+                b.delay = 1000;
+                b.known = true;
+            });
             hello();
             if m["standby"].as_bool().unwrap_or(false) {
                 set_standby(&m["active"]);
             } else {
                 with(|b| b.state = State::Active { claimed: false });
+                mark_standby(false);
                 super::live::push_all();
             }
         }
@@ -318,6 +355,7 @@ fn on_message(m: Value) {
         "active" => {
             let claimed = m["claimed"].as_bool().unwrap_or(false);
             with(|b| b.state = State::Active { claimed });
+            mark_standby(false);
         }
         "sync" => super::live::push_all(),
         "viewers" => {
@@ -360,8 +398,11 @@ pub const CLOUD_ID: u64 = 1 << 40;
 fn set_standby(active: &Value) {
     let by = match active["source"].as_str() {
         Some("web") => "다른 웹 조작 화면".to_string(),
+        // (점검 12) 설치판이 방금 끊긴 방 — 다시 붙기를 기다린다 (넘겨받기를 누르면 이 웹이 송출)
+        _ if active["away"].as_bool().unwrap_or(false) => "설치판(잠깐 끊김 — 다시 붙기를 기다리는 중)".to_string(),
         _ => format!("설치판{}", active["app"].as_str().filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default()),
     };
+    mark_standby(true);
     with(|b| {
         b.state = State::Standby { by };
         // 대기 중에는 클라우드로 보는 화면이 내 것이 아니다
