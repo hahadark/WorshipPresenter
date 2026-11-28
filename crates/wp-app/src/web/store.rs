@@ -197,8 +197,19 @@ fn doc_path(kind: &str, id: &str) -> String {
     format!("/api/v1/documents/{kind}/{}", String::from(js_sys::encode_uri_component(id)))
 }
 
+/// 문서 id 를 payload 에도 (문서 id 가 기준). 다른 곳(시험 · 웹 편집기 · API)이 id 없이 올린 문서를
+/// 그대로 넣으면 DB 가 새 id 를 붙이고, 그 새 id 를 새 문서로 다시 올려 열 때마다 늘었다.
+fn with_id(payload: &Value, id: &str) -> Value {
+    let mut p = payload.clone();
+    if !id.is_empty() && p.is_object() {
+        p["id"] = json!(id);
+    }
+    p
+}
+
 /// 하나만 DB 에 넣는다 (고친 곳이 다른 곳일 때 · 충돌 뒤 최신)
-fn import_one(core: &Shared, kind: &str, payload: &Value) {
+fn import_one(core: &Shared, kind: &str, id: &str, payload: &Value) {
+    let payload = &with_id(payload, id);
     let mut c = core.lock();
     let open = c.cue.as_ref().map(|q| q.id.clone());
     let _ = wp_core::web::seed::import_docs(&mut c, &json!({ kind: [payload] }));
@@ -240,7 +251,7 @@ pub fn cloud_start(core: Shared) {
                             continue;
                         }
                         revs.push(((k.to_string(), d["id"].as_str().unwrap_or("").to_string()), d["revision"].as_i64().unwrap_or(0)));
-                        docs[k].as_array_mut().unwrap().push(d["payload"].clone());
+                        docs[k].as_array_mut().unwrap().push(with_id(&d["payload"], d["id"].as_str().unwrap_or("")));
                     }
                 }
                 Err(e) => {
@@ -411,7 +422,7 @@ async fn conflict(core: &Shared, k: &Key, mine: &Value, current: &Value) {
     copy[name_key] = json!(format!("{name} (내 사본)"));
     let (st, v) = super::cloud::api("PUT", &doc_path(&k.0, &copy_id), Some(&copy), &[("x-mutation-id", &mutation_id())]).await;
     if st == 201 || st == 200 {
-        import_one(core, &k.0, &copy);
+        import_one(core, &k.0, &copy_id, &copy);
         let now = exported(core);
         CL.with(|c| {
             let mut c = c.borrow_mut();
@@ -423,7 +434,7 @@ async fn conflict(core: &Shared, k: &Key, mine: &Value, current: &Value) {
         });
     }
     if current["payload"].is_object() && !current["deleted"].as_bool().unwrap_or(false) {
-        import_one(core, &k.0, &current["payload"]);
+        import_one(core, &k.0, &k.1, &current["payload"]);
         let now = exported(core);
         CL.with(|c| {
             let mut c = c.borrow_mut();
@@ -459,7 +470,7 @@ async fn delete(core: &Shared, k: &Key) {
         });
     } else if st == 409 && v["current"]["payload"].is_object() {
         // 지우려는 사이에 다른 곳에서 고침: 지우지 않고 최신 것으로 되살린다
-        import_one(core, &k.0, &v["current"]["payload"]);
+        import_one(core, &k.0, &k.1, &v["current"]["payload"]);
         let now = exported(core);
         CL.with(|c| {
             let mut c = c.borrow_mut();
@@ -520,7 +531,7 @@ async fn pull(core: Shared) {
                     c.sent.remove(&k);
                 });
             } else if ch["payload"].is_object() {
-                import_one(&core, kind, &ch["payload"]);
+                import_one(&core, kind, &k.1, &ch["payload"]);
                 imported.push((k, ch["revision"].as_i64().unwrap_or(0)));
             }
         }
