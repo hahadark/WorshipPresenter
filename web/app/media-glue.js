@@ -79,7 +79,7 @@
       return measureCtx.measureText(text).width;
     } catch { return NaN; }
   };
-  const PPT_MAX = 300; // 장 (교회 PPT 는 많아야 100장 안팎)
+  const PPT_MAX = 1000; // 장 (이 PC 실제 PPT 2060개 가운데 가장 많은 것이 340장)
   async function svgToPng(svg, width, height) {
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {

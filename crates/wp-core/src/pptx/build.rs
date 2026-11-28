@@ -579,6 +579,33 @@ pub fn build_into(bytes: &[u8], dir: &Path) -> Result<Built, String> {
 
 #[cfg(test)]
 mod tests {
+    /// 실제 파일 여러 개 (설치판 길 = 웹과 같은 slide_svgs): WP_PPTX_LIST=<경로 JSON 배열 파일> cargo test -p wp-core real_pptx_list -- --ignored --nocapture
+    /// 파일마다 번호 · 크기 · 그린 슬라이드 / presentation.xml 의 슬라이드 수 · 걸린 시간 (파일 이름은 찍지 않음)
+    #[test]
+    #[ignore]
+    fn real_pptx_list() {
+        let list: Vec<String> = serde_json::from_str(&std::fs::read_to_string(std::env::var("WP_PPTX_LIST").unwrap()).unwrap()).unwrap();
+        let (mut ok, mut bad) = (0, 0);
+        for (i, f) in list.iter().enumerate() {
+            let bytes = std::fs::read(f).unwrap();
+            let want = super::Doc::open(&bytes).map(|d| d.slides.len()).unwrap_or(0);
+            let t0 = web_time::Instant::now();
+            match super::slide_svgs(&bytes) {
+                Ok(d) => {
+                    let all = d.slides.len() == want;
+                    if all { ok += 1 } else { bad += 1 }
+                    eprintln!("{i}: {}MB · 슬라이드 {}/{want} · SVG {}MB · {:?}{}", bytes.len() >> 20, d.slides.len(), d.slides.iter().map(|s| s.0.len()).sum::<usize>() >> 20, t0.elapsed(), if all { "" } else { " ← 모자람" });
+                }
+                Err(e) => {
+                    bad += 1;
+                    eprintln!("{i}: {}MB · 실패: {e}", bytes.len() >> 20);
+                }
+            }
+        }
+        eprintln!("다 나옴 {ok} · 모자람/실패 {bad}");
+        assert_eq!(bad, 0);
+    }
+
     /// 실제 파일로: WP_PPTX=<파일> WP_OUT=<폴더> cargo test -p wp-core real_pptx -- --ignored
     #[test]
     #[ignore]

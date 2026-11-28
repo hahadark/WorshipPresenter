@@ -71,10 +71,18 @@ pub struct Rel {
 
 /// [점검 N3] pptx(zip) 안 항목 하나 · 전체를 풀었을 때 상한 · 항목 수.
 /// zip 머리의 '풀린 크기' 는 파일이 적은 값이라 믿지 않는다 — 먼저 잡지 않고(작게 시작), 실제로 읽은 만큼만 키우며 상한에서 끊는다.
-/// 항목 하나가 넘으면 그 항목만 건너뛴다(슬라이드에 쓰지 않는 영상 · 소리 같은 것), 합이 넘으면 파일을 거절한다.
+/// 항목 하나가 넘으면 그 항목만 건너뛰고, 합이 넘으면 파일을 거절한다.
+/// 그리는 데 쓰는 항목(XML · 관계 · 그림)만 읽는다 — 영상 · 소리 · 넣은 개체(.bin) · 글꼴은 읽지도 세지도 않는다.
+/// (이 PC 실제 PPT 2060개로 잰 값: 쓰는 항목 하나 최대 31 MB · 합 최대 265 MB · 항목 수 최대 1266. 영상이 든 1.2 GB 파일도 연다)
 pub const PKG_ENTRY_MAX: u64 = 64 << 20;
-pub const PKG_TOTAL_MAX: u64 = 256 << 20;
+pub const PKG_TOTAL_MAX: u64 = 512 << 20;
 pub const PKG_ENTRIES_MAX: usize = 20_000;
+
+/// 슬라이드를 그리는 데 쓰는 항목인가 (그 밖은 읽지 않음)
+pub fn pkg_part_used(name: &str) -> bool {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    matches!(ext.as_str(), "xml" | "rels" | "png" | "jpg" | "jpeg" | "jfif" | "gif" | "bmp" | "webp" | "svg" | "tif" | "tiff" | "emf" | "wmf")
+}
 
 impl Pkg {
     pub fn open(bytes: &[u8]) -> Result<Self, String> {
@@ -90,6 +98,9 @@ impl Pkg {
                 continue;
             }
             let Ok(name) = f.name().map(|n| n.to_string()) else { continue };
+            if !pkg_part_used(&name) {
+                continue; // 영상 · 소리 등: 슬라이드 그림에 쓰지 않음
+            }
             if f.size() > PKG_ENTRY_MAX {
                 log::warn!("pptx 안 '{name}' 이 너무 커서({}MB) 읽지 않음", f.size() >> 20);
                 continue;
@@ -1415,6 +1426,24 @@ mod tests {
         zw.finish().unwrap().into_inner()
     }
 
+    /// 영상이 큰 실제 PPT (예: 1.2 GB 파일에 영상 13개 · 가장 큰 333 MB): 영상은 읽지도 세지도 않고 슬라이드는 연다
+    #[test]
+    fn big_videos_do_not_block_slides() {
+        let mut list: Vec<(String, usize)> = vec![("ppt/presentation.xml".into(), 10), ("ppt/media/image1.png".into(), 1000)];
+        list.push(("ppt/media/media1.mp4".into(), (PKG_ENTRY_MAX + (1 << 20)) as usize)); // 상한 넘는 영상 하나
+        let n = (PKG_TOTAL_MAX / (60 << 20)) as usize + 2; // 합하면 전체 상한을 넘는 영상들
+        for i in 0..n {
+            list.push((format!("ppt/media/media{}.mov", i + 2), 60 << 20));
+        }
+        list.push(("ppt/media/audio1.mp3".into(), 1 << 20));
+        list.push(("ppt/embeddings/oleObject1.bin".into(), 1 << 20));
+        let refs: Vec<(&str, usize)> = list.iter().map(|(a, b)| (a.as_str(), *b)).collect();
+        let p = Pkg::open(&bomb(&refs)).expect("영상이 커도 연다");
+        assert!(p.has("ppt/presentation.xml") && p.has("ppt/media/image1.png"));
+        assert!(p.files.keys().all(|k| !k.ends_with(".mp4") && !k.ends_with(".mov") && !k.ends_with(".mp3") && !k.ends_with(".bin")), "영상 · 소리 · 개체는 읽지 않음");
+        assert!(pkg_part_used("ppt/slides/_rels/slide1.xml.rels") && pkg_part_used("ppt/media/image2.JPEG") && !pkg_part_used("ppt/media/media1.mp4"));
+    }
+
     /// zip 머리(지역 · 중앙)의 '풀린 크기' 를 거짓으로 바꾼다
     fn lie_size(mut z: Vec<u8>, size: u32) -> Vec<u8> {
         for i in 0..z.len().saturating_sub(46) {
@@ -1433,9 +1462,9 @@ mod tests {
         let huge = lie_size(bomb(&[("ppt/a.xml", 100)]), 0xFFFF_FFF0);
         let p = Pkg::open(&huge).unwrap();
         assert!(!p.has("ppt/a.xml"), "4 GB 라고 적힌 항목은 읽지 않음 (먼저 잡지도 않음)");
-        let small = lie_size(bomb(&[("ppt/b.bin", (PKG_ENTRY_MAX + (1 << 20)) as usize)]), 10);
+        let small = lie_size(bomb(&[("ppt/b.png", (PKG_ENTRY_MAX + (1 << 20)) as usize)]), 10);
         if let Ok(p) = Pkg::open(&small) {
-            assert!(p.raw("ppt/b.bin").is_none_or(|b| b.len() as u64 <= PKG_ENTRY_MAX), "상한 넘게 읽지 않음");
+            assert!(p.raw("ppt/b.png").is_none_or(|b| b.len() as u64 <= PKG_ENTRY_MAX), "상한 넘게 읽지 않음");
         }
     }
 
@@ -1443,15 +1472,15 @@ mod tests {
     #[test]
     fn zip_bomb_is_bounded() {
         // 항목 하나가 상한(PKG_ENTRY_MAX)보다 크면 그 항목은 읽지 않는다 (슬라이드에 쓰지 않는 영상 같은 것) — 나머지는 연다
-        let b = bomb(&[("ppt/presentation.xml", 10), ("ppt/media/huge.bin", (PKG_ENTRY_MAX + (1 << 20)) as usize)]);
+        let b = bomb(&[("ppt/presentation.xml", 10), ("ppt/media/huge.png", (PKG_ENTRY_MAX + (1 << 20)) as usize)]);
         assert!(b.len() < 2 << 20, "폭탄은 작다: {}", b.len());
         let p = Pkg::open(&b).unwrap();
         assert!(p.has("ppt/presentation.xml"));
-        assert!(!p.has("ppt/media/huge.bin"), "상한 넘는 항목은 읽지 않음");
+        assert!(!p.has("ppt/media/huge.png"), "상한 넘는 항목은 읽지 않음");
         // 풀린 합이 전체 상한(PKG_TOTAL_MAX)을 넘으면 거절
         let each = (PKG_ENTRY_MAX - (1 << 20)) as usize;
         let n = (PKG_TOTAL_MAX as usize / each) + 1;
-        let names: Vec<String> = (0..n).map(|i| format!("ppt/media/m{i}.bin")).collect();
+        let names: Vec<String> = (0..n).map(|i| format!("ppt/media/m{i}.png")).collect();
         let list: Vec<(&str, usize)> = names.iter().map(|x| (x.as_str(), each)).collect();
         let e = Pkg::open(&bomb(&list)).err().expect("전체 상한 넘으면 거절");
         assert!(e.contains("너무 큽"), "{e}");
