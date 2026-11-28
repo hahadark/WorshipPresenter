@@ -11,17 +11,18 @@ Based on the Bible presentation app [BibleCast](https://github.com/hahadark/Bibl
 
 - **Download**: [latest 2.x](https://github.com/hahadark/WorshipPresenter/releases/latest) — `WorshipPresenter-X.Y.Z-Setup.exe` (installer, recommended) or `WorshipPresenter-X.Y.Z-Portable.zip` (unzip and run).
 - **macOS**: `WorshipPresenter-X.Y.Z-mac-arm64.dmg` (Apple silicon only, macOS 11+). Drag it to Applications. It is not signed with an Apple developer certificate, so the first time Control-click the app → Open → Open (macOS 15+: System Settings → Privacy & Security → Open Anyway). Ctrl shortcuts are ⌘ on the Mac. Updates are manual (download the new dmg). From 2.0.3 the Mac stores AI keys and the OBS password in the Keychain. Global shortcuts and PowerPoint-based features are not available on the Mac.
-- **English edition**: there is no English-only 2.x build yet; switch the 2.x interface with **View → Language**. English 1.x: [1.14.1](https://github.com/hahadark/WorshipPresenter/releases/tag/v1.14.1). The 1.x guide is in [docs/v1](docs/v1/README.en.md).
+- **English edition**: there is no English-only 2.x build yet; switch the 2.x interface with **View → Language · 언어**. English 1.x: [1.14.1](https://github.com/hahadark/WorshipPresenter/releases/tag/v1.14.1). The 1.x guide is in [docs/v1](docs/v1/README.en.md).
 - 2.x can show its interface in English (**View → Language · 언어 → English**), but it ships only with the Korean Revised Version (개역한글). Import an English translation via **File → Import Bible translation…** (JSON, CSV/TSV, Zefania XML, Bethlehem .bdb).
 
 ![Worship Presenter control screen (English UI)](docs/images/v2/readme-main-en.png)
 
-<sub>Left: cue sheet · middle: editor for the selected item · top right: Preview (green) · bottom right: LIVE (red) · bottom: go-live bar. The cue sheet shown is an example.</sub>
+<sub>2.2.0. Top: 9 menus (File · Edit · View · Cue sheet · Screen · Connect · Go live · AI · Help) and the control bar · left: cue sheet · middle: Next (yellow) and Live (red) viewers with the text/editor below · right: inspector · bottom: service timeline. The cue sheet shown is an example.</sub>
 
 ## What's new in 2.x
 
+- **2.2.0**: the menu bar is now File · Edit · View · Cue sheet · Screen · Connect · Go live · AI · Help (the old Tools menu was split into Connect, Cue sheet and AI; output settings, templates, themes and layouts moved from View to Screen). **Turning the sanctuary screen off now takes Esc twice** (within 1.2 s). The warning band for direct go-live is gone, stage timer/message controls live in the inspector **Stage** tab, and the phone remote, phone camera and web editor were redesigned (remote **All off is a long press**; tapping an item puts it in Next first).
 - The control screen was rebuilt in Rust (no Electron), so it starts quickly and uses less memory. The sanctuary screen and OBS pages are the same web output as 1.x.
-- On first launch it copies your 1.x data (Bibles, cue sheets, settings) to `%APPDATA%\WorshipPresenter-rs\data`. The 1.x folder is left untouched. **Help → Re-import 1.x data…** copies it again.
+- On first launch it copies your 1.x data (Bibles, cue sheets, settings) to `%APPDATA%\WorshipPresenter-rs\data`. The 1.x folder is left untouched. **File → Re-import 1.x data…** copies it again.
 - OBS browser-source URLs are unchanged.
 - 2.0.3 restores 1.x features that were missing: the **AI cue-sheet builder** (File menu; paste order / OpenRouter API / chat-AI answer or result file, with a review card before opening), **drag and drop of files and folders**, **pasting copied files**, **print options** for the cue sheet, hymn-folder filtering and more. Extra windows such as Settings now **close when you click the main window outside them**. On the Mac, AI keys and the OBS password are now stored in the **Keychain**.
 - 2.0.2 adds a **Settings center** (9 categories, search, current/default values, reset per item or category, save status, shortcut conflict check), **Output themes** manager (save current design as your own theme, duplicate, rename, delete, import/export, apply to selected outputs and undo), **template duplicate** in the Quick settings bar, and the sanctuary screen now appears **all at once** when turned on instead of flashing white first.
@@ -38,7 +39,7 @@ The app sends an anonymous daily ping (random install ID, version, UI language, 
 
 ## Quick start
 
-1. Connect the projector/TV and press **[Main screen: off · turn on]** in the bottom bar (Ctrl+Shift+F). Choose the monitor in **View → Output settings**.
+1. Connect the projector/TV and turn on the Sanctuary screen (the Sanctuary screen button in the top bar, or **[Turn on now]** on the live viewer; Ctrl+Shift+F). Choose the monitor in **Screen → Output settings**.
 2. Add items with the buttons at the bottom left (Hymn·PPT, Bible, Song, Lyrics, Announcement, Title).
 3. During the service: click an item to preview it, press **F9** to go live, then **F6** for each next slide. **F5** goes back, **F10** hides the text.
 4. Unplanned verse: type `John 3:16` in the search box (Ctrl+K) and press **Ctrl+Enter**.
@@ -61,7 +62,7 @@ The app sends an anonymous daily ping (random install ID, version, UI language, 
 | F2 | Edit selected item |
 | Ctrl+Shift+E | Show / hide editor |
 | Ctrl+Shift+F | Turn sanctuary screen on / off |
-| Esc | Turn sanctuary screen off |
+| Esc twice (within 1.2 s) | Turn sanctuary screen off (a different key turns it off with one press) |
 | Ctrl+T / Ctrl+M | Quick text / congregation message |
 | Ctrl+L | Find lyrics on the web |
 | Ctrl+H / Ctrl+P | Go-live history / print cue sheet |
@@ -78,7 +79,7 @@ Add a **Browser source** (1920×1080) with:
 | `http://127.0.0.1:37528/outputs/overlay` | Transparent lower-third captions |
 | `http://127.0.0.1:37528/outputs/stage` | Stage / preacher screen |
 
-If port 37528 is busy the app uses the next free port; copy the exact URL from **Settings → OBS · Broadcast captions**. For a separate streaming PC, turn on **Tools → LAN output (OBS on another PC)** and use the address it shows (`http://192.168.x.x:37550/outputs/overlay?key=…`).
+If port 37528 is busy the app uses the next free port; copy the exact URL from **Settings → OBS · Broadcast captions**. For a separate streaming PC, turn on **Connect → LAN output** and use the address it shows (`http://192.168.x.x:37550/outputs/overlay?key=…`).
 
 ## Not yet
 
