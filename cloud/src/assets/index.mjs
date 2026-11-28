@@ -25,9 +25,11 @@ const memo = new Map();
 const MEMO_MS = 30_000;
 const forget = (church, id) => memo.delete(`${church}/${id}`);
 
+/** 이 줄의 내용이 확인된 것인가: 확인은 (교회, sha256) 물건에 붙지만 내용은 줄마다의 r2_key 다 — 그 물건이 확인됐고 이 줄이 바로 그 물건을 가리킬 때만 (점검 14) */
+const VERIFIED = 'CASE WHEN COALESCE(b.verified, 0) = 1 AND b.r2_key = a.r2_key THEN 1 ELSE 0 END';
 const COLS = `a.id, a.sha256, a.name, a.type, a.kind, a.size, a.r2_key AS r2Key, a.created_at AS createdAt, a.created_by AS createdBy,
   a.updated_at AS updatedAt, a.deleted_at AS deletedAt, a.purged_at AS purgedAt, a.font_family AS fontFamily, a.font_weight AS fontWeight,
-  a.font_style AS fontStyle, COALESCE(b.verified, 0) AS verified`;
+  a.font_style AS fontStyle, ${VERIFIED} AS verified`;
 const FROM = 'FROM assets a LEFT JOIN asset_blobs b ON b.church_id = a.church_id AND b.sha256 = a.sha256';
 
 export function assetJson(r) {
@@ -41,10 +43,23 @@ export function assetJson(r) {
 }
 
 const rowById = (env, church, id) => env.DB.prepare(`SELECT ${COLS} ${FROM} WHERE a.church_id = ?1 AND a.id = ?2`).bind(church, id).first();
-/** 같은 내용의 파일 (지우지 않은 것 먼저) */
-const rowBySha = (env, church, sha) => env.DB.prepare(
-  `SELECT ${COLS} ${FROM} WHERE a.church_id = ?1 AND a.sha256 = ?2 AND a.purged_at IS NULL ORDER BY (a.deleted_at IS NOT NULL), a.created_at LIMIT 1`,
-).bind(church, sha).first();
+/**
+ * 같은 내용의 파일 (지우지 않은 것 먼저). 점검 14번: 나눠 올린 것은 sha256 을 R2 가 확인하지 못한다(verified 0) —
+ * 그런 줄은 **올린 본인(actor)에게만** 다시 쓰게 한다. 남이 엉뚱한 내용으로 sha256 을 '선점' 해도 다른 사람의 올리기 · 묻기에 끼지 않는다.
+ */
+const rowBySha = (env, church, sha, actor) => env.DB.prepare(
+  `SELECT ${COLS} ${FROM} WHERE a.church_id = ?1 AND a.sha256 = ?2 AND a.purged_at IS NULL AND (${VERIFIED} = 1 OR a.created_by = ?3)
+   ORDER BY ${VERIFIED} DESC, (a.deleted_at IS NOT NULL), a.created_at LIMIT 1`,
+).bind(church, sha, actor).first();
+/** 나눠 올린 것을 끝낼 때 sha256 을 다시 계산할 최대 크기 (바이트, 0 = 안 함). Workers 무료 플랜은 요청 하나 CPU 10 ms 라 큰 파일은 셀 수 없다 → 기본 0 */
+const verifyMax = env => Math.max(0, Number(env.ASSETS_VERIFY_MAX) || 0);
+async function sha256Of(bucket, key) {
+  const obj = await bucket.get(key);
+  if (!obj || !obj.body || typeof crypto.DigestStream !== 'function') return null;
+  const ds = new crypto.DigestStream('SHA-256');
+  await obj.body.pipeTo(ds);
+  return [...new Uint8Array(await ds.digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 function bucketOf(env, s) {
   if (s?.tier?.store === 'drive') return driveBucket(env, s.church);
@@ -161,8 +176,9 @@ async function upload(request, env, s) {
   const tl = limitsOf(s.tier?.tier, env); // 7단계: 등급의 파일 하나 한도 (무료 = 나눠 올리기 없음)
   if (tl.fileMax && size > tl.fileMax) return fail(413, `이 등급은 파일 하나 ${Math.floor(tl.fileMax / 1048576)} MiB 까지입니다.`, { code: 'tier_limit', limit: 'fileMax', tier: s.tier?.tier, multipart: false });
 
-  const have = await rowBySha(env, s.church, sha);
-  if (have) return existedReply(env, s, have);
+  // 한 번에 올리기는 R2 가 sha256 을 확인하므로, 확인된 것만 '이미 있음' 으로 (확인 안 된 것이 있으면 이번 것으로 확인된 줄을 만든다)
+  const have = await rowBySha(env, s.church, sha, actorOf(s));
+  if (have?.verified) return existedReply(env, s, have);
 
   // 무료(드라이브)는 우리 R2 무료 범위를 쓰지 않으므로 안전장치를 보지 않는다 (드라이브가 가득 차면 drive_quota 507)
   const q = bucketOf(env, s).drive ? { ok: true } : await guard(env, s.church, size, 1);
@@ -223,7 +239,7 @@ async function start(request, env, s) {
   const parts = Math.ceil(size / partSize);
   if (parts > ASSET_LIMITS.parts) return fail(413, '파일이 너무 큽니다.');
 
-  const have = await rowBySha(env, s.church, sha);
+  const have = await rowBySha(env, s.church, sha, actorOf(s));
   if (have) return existedReply(env, s, have);
   const open = await env.DB.prepare('SELECT COUNT(*) AS n FROM asset_uploads WHERE church_id = ?1').bind(s.church).first();
   if (open.n >= ASSET_LIMITS.uploadsOpen) return fail(429, '나눠 올리는 중인 파일이 너무 많습니다. 끝내거나 그만둔 뒤 다시 해 주세요.');
@@ -288,14 +304,15 @@ async function complete(env, url, s) {
   if (missing.length) return fail(409, '아직 올리지 않은 조각이 있습니다.', { missing });
   const t = { type: u.type, kind: u.kind };
   const mp = bucketOf(env, s).resumeMultipartUpload(u.r2Key, u.r2Upload);
-  // 그 사이 같은 내용이 (다른 기기에서) 다 올라왔으면 이 조각들은 버린다
-  const blob = await env.DB.prepare('SELECT size, r2_key AS r2Key FROM asset_blobs WHERE church_id = ?1 AND sha256 = ?2 AND purged_at IS NULL').bind(s.church, u.sha256).first();
+  // 그 사이 같은 내용이 (다른 기기에서) 다 올라왔으면 이 조각들은 버린다 — 확인된 것 · 내가 올린 것만 (14번)
+  const prior = await rowBySha(env, s.church, u.sha256, actorOf(s));
+  const blob = prior ? { r2Key: prior.r2Key } : null;
   const now = Date.now();
-  if (blob) {
+  let verified = false;
+  if (prior) {
     await mp.abort().catch(() => {});
     await env.DB.batch(dropUpload(env, s.church, id));
-    const row = await rowBySha(env, s.church, u.sha256);
-    if (row) return existedReply(env, s, row);
+    return existedReply(env, s, prior);
   } else {
     let obj;
     try {
@@ -309,11 +326,21 @@ async function complete(env, url, s) {
       await env.DB.batch(dropUpload(env, s.church, id));
       return fail(400, '합친 크기가 알린 크기와 다릅니다. 처음부터 다시 올려 주세요.');
     }
+    // 끝낼 때 확인 (14번): 허락한 크기 안이면 합친 것을 다시 읽어 sha256 을 센다. 다르면 지우고 400
+    if (u.size <= verifyMax(env)) {
+      const got = await sha256Of(bucketOf(env, s), u.r2Key).catch(e => { console.error('sha256 확인 실패', e?.message || e); return null; });
+      if (got && got !== u.sha256) {
+        await bucketOf(env, s).delete(u.r2Key).catch(() => {});
+        await env.DB.batch(dropUpload(env, s.church, id));
+        return fail(400, '받은 내용의 sha256 이 X-Asset-Sha256 과 다릅니다. 처음부터 다시 올려 주세요.', { reason: 'sha256' });
+      }
+      verified = got === u.sha256;
+    }
   }
   const font = u.kind === 'font' ? finalFont({ family: u.fontFamily, weight: u.fontWeight ?? undefined, style: u.fontStyle }, null, u.name) : null;
   const aid = rid(16);
   await env.DB.batch([
-    ...insertStatements(env, s, { id: aid, sha: u.sha256, name: u.name, t, size: u.size, key: blob ? blob.r2Key : u.r2Key, verified: false, font, now, ops: blob ? 0 : 1 }),
+    ...insertStatements(env, s, { id: aid, sha: u.sha256, name: u.name, t, size: u.size, key: blob ? blob.r2Key : u.r2Key, verified, font, now, ops: blob ? 0 : 1 }),
     ...dropUpload(env, s.church, id),
   ]);
   return json({ ok: true, existed: false, ...uploadReply(await rowById(env, s.church, aid)) }, 201);
@@ -402,8 +429,9 @@ async function list(env, url, s) {
   if (q.has('sha256')) {
     const sha = normSha(q.get('sha256'));
     if (!validSha(sha)) return fail(400, 'sha256 은 16진수 64자입니다.');
-    // 지운 표시가 없는 것만 (지운 것만 있으면 null → 다시 올리면 되살아난다)
-    const r = await env.DB.prepare(`SELECT ${COLS} ${FROM} WHERE a.church_id = ?1 AND a.sha256 = ?2 AND a.deleted_at IS NULL AND a.purged_at IS NULL ORDER BY a.created_at LIMIT 1`).bind(s.church, sha).first();
+    // 지운 표시가 없는 것만 (지운 것만 있으면 null → 다시 올리면 되살아난다). 확인 안 된(나눠 올린) 것은 올린 본인에게만 (14번)
+    const r = await env.DB.prepare(`SELECT ${COLS} ${FROM} WHERE a.church_id = ?1 AND a.sha256 = ?2 AND a.deleted_at IS NULL AND a.purged_at IS NULL
+      AND (${VERIFIED} = 1 OR a.created_by = ?3) ORDER BY ${VERIFIED} DESC, a.created_at LIMIT 1`).bind(s.church, sha, actorOf(s)).first();
     return json({ ok: true, asset: r ? { ...assetJson(r) } : null });
   }
   const kind = q.get('kind') || '';
