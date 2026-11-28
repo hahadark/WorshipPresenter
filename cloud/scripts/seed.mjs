@@ -35,7 +35,8 @@ if (!remote) {
 
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const text = n => Array.from({ length: n }, () => ALPHA[randomInt(ALPHA.length)]).join('');
-const secretFor = role => (role === 'remote' || role === 'editor' ? String(randomInt(100000, 1000000)) : text(32));
+// 리모컨 · 편집기 PIN 은 8자리 (점검 6번 — auth.mjs newSecret 과 같게)
+const secretFor = role => (role === 'remote' || role === 'editor' ? String(randomInt(10_000_000, 100_000_000)) : text(32));
 const hash = (role, secret) => createHmac('sha256', auth.AUTH_SECRET).update(`cred:${church}:${role}:${secret}`).digest('hex');
 const q = s => `'${String(s).replace(/'/g, "''")}'`;
 
@@ -45,7 +46,7 @@ const sql = [`INSERT INTO churches (id, name, created_at) VALUES (${q(church)}, 
 for (const role of ['owner', 'bridge', 'output', 'remote', 'editor']) {
   const id = text(10), secret = secretFor(role);
   made[role] = { id, secret, key: role === 'output' || role === 'bridge' ? `${church}.${secret}` : undefined };
-  sql.push(`INSERT INTO credentials (church_id, id, role, label, secret_hash, created_at) VALUES (${q(church)}, ${q(id)}, ${q(role)}, ${q('견본으로 만든 ' + role)}, ${q(hash(role, secret))}, ${now});`);
+  sql.push(`INSERT INTO credentials (church_id, id, role, label, secret_hash, created_at) VALUES (${q(church)}, ${q(id)}, ${q(role)}, ${q((church === 'sample' ? '견본으로 만든 ' : '처음 만든 ') + role)}, ${q(hash(role, secret))}, ${now});`);
 }
 const tmp = join(secretsDir, `seed-${now}.sql`);
 writeFileSync(tmp, sql.join('\n'));

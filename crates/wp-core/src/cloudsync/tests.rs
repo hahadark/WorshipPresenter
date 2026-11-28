@@ -1045,3 +1045,94 @@ fn usage_log_goes_up_as_day_documents() {
     drop(eng);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// 실제 교회 자료(복사본)를 클라우드에 한 번 올리기 — 손으로만 (2026-11-29 사관님 '실제 교회 자료 올려').
+///   WP_SYNC_UP_URL  클라우드 주소 · WP_SYNC_UP_KEY  그 교회 설치판 연결 열쇠 · WP_SYNC_UP_DATA  자료 복사본 폴더 (원본 폴더를 주지 말 것)
+/// 1) 설치판 동기화 엔진으로 문서 · 문서가 가리키는 파일을 올린다 (고치지 않음).
+/// 2) 찬송가 · PPT 순서는 웹 조작 화면이 옛 .pps 를 그리지 못하므로, 이 PC 의 PowerPoint 로 슬라이드를 그림으로 만들어(설치판과 같은 그림)
+///    올리고 클라우드 큐시트의 그 순서를 슬라이드쇼(`{type:'slideshow', images, texts, pptx:true}`, 웹 PPT 넣기와 같은 모양)로 바꾼다. 원래 파일 주소는 `hymnFile` 에 남긴다.
+#[test]
+#[ignore]
+fn upload_copy_once() {
+    let (Ok(url), Ok(key), Ok(data)) = (std::env::var("WP_SYNC_UP_URL"), std::env::var("WP_SYNC_UP_KEY"), std::env::var("WP_SYNC_UP_DATA")) else {
+        panic!("WP_SYNC_UP_URL · WP_SYNC_UP_KEY · WP_SYNC_UP_DATA 가 있어야 한다");
+    };
+    let church = key.split_once('.').unwrap().0.to_string();
+    let data = PathBuf::from(data);
+    let core: Shared = Arc::new(crate::lockcheck::Mutex::new(Core::open(data.clone(), data.clone(), None).unwrap()));
+    {
+        let mut c = core.lock();
+        let (u, k) = (url.clone(), key.clone());
+        c.settings.update(|d| d["cloud"] = json!({ "enabled": true, "url": u, "key": k, "sync": true }));
+    }
+    let web = Web { url: url.clone(), auth: format!("Bearer {key}"), agent: ureq::Agent::config_builder().http_status_as_error(false).build().into() };
+    let api = Http::new(&url, &key);
+    let mut eng = Engine::new(&core, &api, &church, &url);
+    for i in 0..40 {
+        eng.tick().unwrap();
+        println!("올리기 {i}: 문서 {} · 파일 {} · 문제 {:?}", eng.report.pushed, eng.report.uploaded, eng.report.errors);
+        if i > 0 && eng.report.pushed == 0 && eng.report.uploaded == 0 { break; }
+    }
+    // 2) 찬송가 · PPT → 그림
+    let local: Vec<Cue> = { let c = core.lock(); c.store.list_cues().into_iter().filter_map(|m| c.store.get_cue(&m.id)).collect() };
+    let mut made = 0;
+    for cue in local {
+        let d = web.doc("cue", &cue.id);
+        let mut p = d["payload"].clone();
+        let mut changed = false;
+        for (i, it) in cue.items.iter().enumerate() {
+            if it["type"] != "hymn" { continue; }
+            let file = it["file"].as_str().unwrap_or("");
+            if file.is_empty() || p["items"][i]["type"] != "hymn" { continue; }
+            let meta = match crate::hymns::build_meta(&data, file, "slides") {
+                Ok(m) => m,
+                Err(e) => { println!("그림 못 만듦 {}: {e}", it["title"]); continue; }
+            };
+            let key = meta["key"].as_str().unwrap_or("").to_string();
+            let slides: Vec<String> = meta["slides"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect();
+            let texts: Vec<Value> = meta["slideTexts"].as_array().cloned().unwrap_or_default();
+            let pick = range_pick(it["range"].as_str().unwrap_or(""), slides.len());
+            let mut images = vec![];
+            let mut tx = vec![];
+            for k in pick {
+                let f = data.join("hymn-cache").join(&key).join(slides[k].rsplit('/').next().unwrap_or(""));
+                let sha = super::sha256_file(&f).unwrap();
+                let size = std::fs::metadata(&f).unwrap().len();
+                let name = format!("{} {:03}.png", it["title"].as_str().unwrap_or("PPT"), k + 1);
+                let id = api.asset_put(&f, &sha, &name, "image/png", size).unwrap();
+                images.push(json!(asset_url(&id, ".png")));
+                tx.push(texts.get(k).cloned().unwrap_or(json!("")));
+            }
+            let mut n = p["items"][i].clone();
+            n["hymnFile"] = n["file"].clone();
+            for (k, v) in [("type", json!("slideshow")), ("images", json!(images)), ("texts", json!(tx)), ("pptx", json!(true)), ("body", json!("")), ("autoSec", json!(0)), ("autoLoop", json!(false)), ("countdown", json!(""))] { n[k] = v; }
+            println!("{} · {} → 그림 {}장", cue.name, it["title"], images.len());
+            p["items"][i] = n;
+            changed = true;
+            made += 1;
+        }
+        if changed {
+            let (code, r) = web.call("PUT", &format!("/api/v1/documents/cue/{}", cue.id), d["revision"].as_i64(), Some(&p));
+            assert_eq!(code, 200, "{r}");
+        }
+    }
+    println!("찬송가 · PPT 순서 {made}개를 그림 슬라이드쇼로");
+}
+
+/// '1-3,5' → 0 기반 차례 (비면 전체)
+fn range_pick(r: &str, n: usize) -> Vec<usize> {
+    let mut out = vec![];
+    for part in r.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let (a, b) = part.split_once('-').unwrap_or((part, part));
+        let (a, b) = (a.trim().parse::<usize>().unwrap_or(1).max(1), b.trim().parse::<usize>().unwrap_or(n).min(n));
+        for k in a..=b { if k >= 1 && k <= n && !out.contains(&(k - 1)) { out.push(k - 1); } }
+    }
+    if out.is_empty() { (0..n).collect() } else { out }
+}
+
+#[test]
+fn range_pick_works() {
+    assert_eq!(range_pick("", 3), vec![0, 1, 2]);
+    assert_eq!(range_pick("2-3", 5), vec![1, 2]);
+    assert_eq!(range_pick("1,4-9", 5), vec![0, 3, 4]);
+}
