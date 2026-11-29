@@ -199,6 +199,7 @@ fn pick_backends() -> eframe::wgpu::Backends {
 }
 
 // [웹판] 브라우저(wasm32)의 시작점은 web 모듈 (캔버스에 조작 화면을 띄운다). 아래 main 은 설치판
+mod web_guide; // [웹판] 처음 안내 · 도움말 메뉴 (설치판 시험으로 돌림)
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]

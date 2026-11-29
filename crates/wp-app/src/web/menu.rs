@@ -39,6 +39,7 @@ pub fn filter(menus: &mut Vec<Menu>) {
         m.items = out;
     }
     menus.retain(|m| !m.items.is_empty());
+    crate::web_guide::web_help(menus); // 도움말: 웹 사용 안내 · 처음 안내 다시 보기 (설치판용 안내는 뺌)
 }
 
 /// 도움말 링크 등 밖 주소: 새 탭

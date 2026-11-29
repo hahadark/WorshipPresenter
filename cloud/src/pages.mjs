@@ -10,11 +10,12 @@ import deniedHtml from '../client/denied.html';
 import controlHtml from '../../web/app/index.html'; // 3단계 웹 조작 화면 (wasm 은 정적 파일 /control/*)
 import camerasHtml from '../client/media/cameras.html'; // 4단계 B: 카메라를 이름으로 맞추기
 import demoHtml from '../client/demo.html'; // 7단계 둘러보기
+import helpHtml from '../client/help.html'; // 도움말 (2026-11-29)
 import { logoutTag, offlineTag } from './offline.mjs'; // 6단계 오프라인
 
-const PAGES = { output: outputHtml, stage: stageHtml, remote: remoteHtml, editor: editorHtml, login: loginHtml, owner: ownerHtml, denied: deniedHtml, cameras: camerasHtml, demo: demoHtml, control: controlHtml };
+const PAGES = { output: outputHtml, stage: stageHtml, remote: remoteHtml, editor: editorHtml, login: loginHtml, owner: ownerHtml, denied: deniedHtml, cameras: camerasHtml, demo: demoHtml, control: controlHtml, help: helpHtml };
 /** 웹판이 새로 만든 페이지 (어댑터가 필요 없고, 엄격한 보안 머리글을 붙인다) */
-const OWN = ['login', 'owner', 'denied', 'cameras', 'demo'];
+const OWN = ['login', 'owner', 'denied', 'cameras', 'demo', 'help'];
 
 /** <head> 바로 뒤에 설정과 어댑터를 넣는다. 설정 값이 글 밖으로 새지 않게 '<' 를 바꾼다 */
 export function inject(html, cfg, nonce = '') {

@@ -226,7 +226,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         // [웹판] 녹음 → 글(whisper.cpp)은 설치판에만. 받아 적은 글('시:분:초<탭>글' 또는 그냥 글)을 붙여 넣으면 요약 · 쇼츠 후보에 쓴다
         #[cfg(target_arch = "wasm32")]
         {
-            ui.label(RichText::new(tr("웹에서는 녹음을 글로 바꾸지 않습니다 (설치판의 음성 인식). 받아 적은 설교 글을 아래에 붙여 넣으면 그 글만 AI 로 요약합니다.")).small().color(p.muted));
+            ui.label(RichText::new(tr("녹음을 글로 바꾸기는 아직 웹에 없습니다 (교회 PC 의 설치판에서 됩니다). 받아 적은 설교 글을 아래에 붙여 넣으면 그 글만 AI 로 요약합니다.")).small().color(p.muted));
             egui::ScrollArea::vertical().id_salt("rc-paste").max_height(120.0).show(ui, |ui| {
                 if ui.add(egui::TextEdit::multiline(&mut s.rec_text).desired_rows(4).desired_width(f32::INFINITY).hint_text(tr("받아 적은 설교 글"))).lost_focus() {
                     rebuild = true;
@@ -278,7 +278,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             s.cloud_busy = false;
             match r {
                 Ok(rows) => {
-                    s.cloud_note = tr_args("교회 클라우드의 사용 기록 {1}줄을 합쳤습니다 (설치판 · 다른 브라우저).", &[&rows.len()]);
+                    s.cloud_note = tr_args("교회 클라우드의 사용 기록 {1}줄을 합쳤습니다 (다른 PC · 다른 브라우저).", &[&rows.len()]);
                     s.cloud_rows = rows;
                 }
                 Err(e) => {

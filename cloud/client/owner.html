@@ -12,17 +12,15 @@
 <main>
   <div class="row" style="justify-content:space-between">
     <div><h1>워십프리젠터 웹</h1><div class="muted" id="church"></div></div>
-    <button type="button" id="logout">나가기</button>
+    <div class="row"><a href="/help" target="_blank" rel="noopener">도움말</a><button type="button" id="logout">나가기</button></div>
   </div>
-
-  <h2>등급 · 저장소</h2>
-  <div class="box" id="tier"><span class="muted">불러오는 중…</span></div>
-
-  <h2>설치판 연결</h2>
-  <div class="box" id="room"><span class="muted">불러오는 중…</span></div>
+  <!-- 처음 한 번 안내 (client/guide.js — 닫으면 이 브라우저에서는 다시 안 뜸) -->
+  <div id="guide-slot"></div>
 
   <h2>화면 열기</h2>
   <div class="box">
+    <a class="big primary" id="open-control" href="/control/" target="_blank" rel="noopener">조작 화면 열기</a>
+    <p class="muted" style="margin:6px 0 10px">큐시트 만들기 · 고치기 · 송출은 여기서 합니다. PC 의 Chrome · Edge 에서 여세요.</p>
     <div class="row">
       <a href="/outputs/main" target="_blank" rel="noopener">예배당 화면</a> ·
       <a href="/outputs/overlay" target="_blank" rel="noopener">OBS 투명 자막</a> ·
@@ -33,6 +31,12 @@
     <p class="muted">이 브라우저는 주인으로 로그인되어 있어 모든 화면이 열립니다. OBS · 다른 PC · 휴대폰에는 아래에서 기기 열쇠를 만들어 주세요 (주인 열쇠를 나눠 주지 마세요).</p>
   </div>
 
+  <h2>송출 상태</h2>
+  <div class="box" id="room"><span class="muted">불러오는 중…</span></div>
+
+  <h2>등급 · 저장소</h2>
+  <div class="box" id="tier"><span class="muted">불러오는 중…</span></div>
+
   <h2>기기 열쇠</h2>
   <div class="box">
     <div class="row">
@@ -40,7 +44,7 @@
         <option value="output">출력 화면 · OBS (긴 열쇠)</option>
         <option value="remote">휴대폰 리모컨 (PIN 8자리)</option>
         <option value="editor">웹 편집기 (PIN 8자리)</option>
-        <option value="bridge">설치판 연결 (긴 열쇠)</option>
+        <option value="bridge">설치판 연결 (클라우드 연결이 있는 설치판만 · 긴 열쇠)</option>
         <option value="owner">주인 (긴 열쇠)</option>
       </select>
       <input id="label" placeholder="이름 (예: 방송실 OBS)" style="width:auto;flex:1" maxlength="60">
@@ -75,6 +79,7 @@
   <h2>교회 AI</h2>
   <div class="box" id="wp-ai"><span class="muted">불러오는 중…</span></div>
 </main>
+<script src="/cloud/guide.js"></script>
 <script src="/cloud/owner.js"></script>
 <script src="/cloud/control/owner-extra.js"></script>
 <script src="/cloud/owner-login.js"></script>

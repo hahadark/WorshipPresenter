@@ -46,7 +46,8 @@ export class ChurchRoom extends DurableObject {
     if (path === '/r/state') return this.remoteState(request);
     if (path === '/api/ack') return json({ ok: true });
     if (path === '/api/command') return this.viewCommand(await request.json().catch(() => null), `http:${who.cred}`);
-    if (path === '/api/v1/room') return json({ ok: true, ...this.status() });
+    // deskSeen: 이 교회에 설치판이 클라우드로 붙은 적이 있는가 (주인 화면이 '설치판 연결' 구획을 접을지 — 2026-11-29 사관님 '설치판은 뭐 하라는 거야?')
+    if (path === '/api/v1/room') return json({ ok: true, ...this.status(), deskSeen: (await this.ctx.storage.get('deskSeen').catch(() => 0)) || 0 });
     if (mediaPath(path)) return this.media(request, url);
     return this.relayJson(request, url);
   }
@@ -63,6 +64,7 @@ export class ChurchRoom extends DurableObject {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return fail(426, 'WebSocket 으로 연결하세요.');
     // 송출 주체 겹침 (3단계): 설치판 열쇠(Bearer) = desktop, 주인 쿠키 = web (웹 조작 화면)
     const kind = who.role === 'bridge' ? 'desktop' : 'web';
+    if (kind === 'desktop') this.ctx.storage.put('deskSeen', Date.now()).catch(() => {});
     const cur = this.source();
     const ca = cur ? this.att(cur) : null;
     // 설치판마다 이름 (?device=, 설치판이 PC 이름으로 만든 지문). 점검 3: 다른 설치판이 살아서 송출 중이면 새 설치판은 대기

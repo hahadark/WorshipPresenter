@@ -156,7 +156,7 @@ async function main() {
     await rp.settle(); await rp.shot(join(out, '3-cloud-remote.png'));
     const op = await browser.open(`${base}/login?next=/owner`, 900, 760);
     await op.eval(`(() => { document.getElementById('church').value = ${JSON.stringify(S.church)}; document.getElementById('secret').value = ${JSON.stringify(C('owner').secret)}; document.getElementById('f').requestSubmit(); return 1; })()`);
-    check('주인 화면: 설치판 연결됨 · 붙은 화면 수', await op.waitFor(`document.body.innerText.includes('설치판 연결됨')`, 15000));
+    check('주인 화면: 설치판이 송출 중 · 붙은 화면 수', await op.waitFor(`document.body.innerText.includes('교회 PC 의 설치판이 클라우드로 송출 중')`, 15000));
     await op.settle(); await op.shot(join(out, '4-cloud-owner.png'));
     // 로그인 없이 열면 로그인 화면으로
     const anonBrowser = await cdp.launch(join(out, 'edge-anon'));

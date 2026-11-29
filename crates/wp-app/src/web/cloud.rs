@@ -391,7 +391,7 @@ fn on_message(m: Value) {
             });
         }
         // 웹 조작 화면은 리모컨 · 편집기 · 미디어 요청을 받지 않는다 (hello.caps 를 모두 꺼 두었다)
-        "req" => send_raw(&json!({ "t": "res", "id": m["id"], "status": 501, "headers": {}, "body": { "ok": false, "error": "웹 조작 화면은 이 요청을 받지 않습니다. 설치판에서 쓰세요." } })),
+        "req" => send_raw(&json!({ "t": "res", "id": m["id"], "status": 501, "headers": {}, "body": { "ok": false, "error": "이 기능은 아직 웹에 없습니다 (교회 PC 의 설치판에서 됩니다)." } })),
         "denied" => UI.with(|u| u.borrow_mut().note = m["error"].as_str().unwrap_or("").to_string()),
         _ => {}
     }

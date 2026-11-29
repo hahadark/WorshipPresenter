@@ -25,7 +25,7 @@ fn unsupported() {
         // 지금 잡혀 있으면(부른 쪽이 코어를 쥔 채) 다음 차례에 알린다
         crate::web::defer(0, move || {
             if let Some(mut c) = sh.try_lock() {
-                c.notify(crate::i18n::tr("이 기능은 웹판에서 아직 쓸 수 없습니다. 설치판에서 해 주세요."), "error");
+                c.notify(crate::i18n::tr("이 기능은 아직 웹에 없습니다 (교회 PC 의 설치판에서 됩니다)."), "error");
             }
         });
     }

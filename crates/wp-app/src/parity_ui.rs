@@ -399,6 +399,15 @@ pub fn handle_menu(id: &str) -> bool {
         "a:help-news" => open_link(&format!("{REPO}/releases")),
         "a:help-issue" => open_link(&format!("{REPO}/issues")),
         "a:help-keys" => *KEYS_OPEN.lock() = true,
+        // [웹판] 도움말 페이지 · 처음 안내 (web_guide.rs — 설치판 메뉴에는 없는 항목)
+        "a:help-web" => {
+            #[cfg(target_arch = "wasm32")]
+            crate::web::menu::open_link("/help");
+        }
+        "a:help-intro" => {
+            #[cfg(target_arch = "wasm32")]
+            crate::web::guide::reopen();
+        }
         _ => return false,
     }
     true

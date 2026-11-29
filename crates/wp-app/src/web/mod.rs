@@ -18,6 +18,7 @@ use wp_core::lockcheck::Mutex;
 pub mod bible;
 pub mod cloud;
 pub mod fonts;
+pub mod guide; // 처음 안내 창 (2026-11-29)
 pub mod live;
 pub mod media;
 pub mod menu;
@@ -83,6 +84,7 @@ impl eframe::App for WebApp {
         self.0.ui(ui, frame);
         cloud::ui(ui.ctx()); // 클라우드 상태 띠 (보기 전용 · 넘겨받기 · 교회 관리)
         media::ui(ui.ctx(), &self.0.core); // 휴대폰 카메라 창
+        guide::ui(ui.ctx(), &self.0.core); // 처음 한 번 안내 (닫으면 다시 안 뜸)
         if cloud::authed() && !cloud::demo() {
             let live = self.0.core.try_lock().is_some_and(|g| g.pres.live.as_ref().is_some_and(|l| l.visible));
             offline::ui(ui.ctx(), live); // 6단계: 연결 끊김 · 올릴 것 N개 · 저장 멈춤 · 새 버전 있음

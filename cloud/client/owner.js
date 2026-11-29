@@ -1,4 +1,4 @@
-// 주인 화면: 설치판 연결 상태 · 기기 열쇠 만들기 · 지우기. 만든 열쇠 원문은 이 화면에 한 번만 보이고 서버에는 해시만 남는다.
+// 주인 화면: 처음 안내 · 조작 화면 열기 · 송출 상태 · 기기 열쇠 만들기 · 지우기. 만든 열쇠 원문은 이 화면에 한 번만 보이고 서버에는 해시만 남는다.
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -27,16 +27,21 @@
     if (b) b.onclick = async () => { if (!confirm('구글 드라이브 연결을 끊을까요? 드라이브의 파일은 그대로 남고, 다시 연결하면 이어서 씁니다.')) return; await api('/api/v1/drive/disconnect', { method: 'POST' }); tier(); };
   }
   tier();
+  // 송출 상태 (웹 조작 화면 · 교회 PC 의 설치판). 설치판이 붙은 적이 없으면 설치판 이야기는 접어 둔다 (client/guide.js roomHtml)
+  let deskOpen = false;
   async function room() {
     const j = await api('/api/v1/room').catch(() => null);
     if (!j || !j.ok) { $('room').innerHTML = '<span class="err">상태를 읽지 못했습니다.</span>'; return; }
-    const v = j.viewers || [];
-    const by = {};
-    for (const x of v) by[x.client] = (by[x.client] || 0) + 1;
-    $('room').innerHTML = (j.online
-      ? `<div><span class="dot on"></span>설치판 연결됨 <span class="muted">(${esc(j.app)} · ${day(j.since)} 부터)</span></div>`
-      : '<div><span class="dot"></span>설치판이 연결되어 있지 않습니다. 설치판 → 연결 → 클라우드 연결 에서 켜세요.</div>')
-      + `<div class="muted" style="margin-top:6px">붙어 있는 화면 ${v.length}개${v.length ? ' — ' + Object.entries(by).map(([k, n]) => `${esc(k)} ${n}`).join(' · ') : ''}</div>`;
+    const d = $('desk-note');
+    if (d) deskOpen = d.open;
+    $('room').innerHTML = window.WPGuide.roomHtml(j);
+    const n = $('desk-note');
+    if (n && deskOpen) n.open = true;
+  }
+  // 처음 한 번 안내
+  if (!window.WPGuide.seen(localStorage)) {
+    $('guide-slot').innerHTML = window.WPGuide.tipsHtml();
+    $('guide-close').onclick = () => { window.WPGuide.markSeen(localStorage); $('guide-slot').innerHTML = ''; };
   }
   async function creds() {
     const j = await api('/api/v1/credentials');

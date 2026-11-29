@@ -33,6 +33,9 @@ mkdirSync(join(out, 'cloud'), { recursive: true });
 for (const f of readdirSync(join(cloud, 'client'))) {
   if (f.endsWith('.js') || f.endsWith('.css')) copyFileSync(join(cloud, 'client', f), join(out, 'cloud', f));
 }
+// 도움말 그림 (견본 교회로 찍은 것 — 공개 정적 파일): client/help/*.jpg → /cloud/help/
+mkdirSync(join(out, 'cloud', 'help'), { recursive: true });
+for (const f of (() => { try { return readdirSync(join(cloud, 'client', 'help')); } catch { return []; } })()) if (/\.(jpe?g|png)$/i.test(f)) copyFileSync(join(cloud, 'client', 'help', f), join(out, 'cloud', 'help', f));
 // 3단계 웹 조작 화면: tools/web/build.sh 가 만든 dist-web/ 의 wasm · js · 글꼴 · 견본 → /control/* (HTML 은 Worker 가 로그인을 본 뒤 보낸다)
 // 정적 파일 하나 25 MiB 한도 (Workers 정적 파일) — 넘으면 멈춘다. dist-web 이 없으면(웹 조작 화면을 빌드하지 않은 CI) 건너뛴다
 {

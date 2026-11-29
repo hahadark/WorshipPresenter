@@ -72,6 +72,8 @@ export function route(method, path, query) {
   if (get && (path === '/remote' || path === '/remote/')) return { kind: 'page', cap: 'remote', page: 'remote' };
   if (get && (path === '/editor' || path === '/editor/')) return { kind: 'page', cap: 'editor', page: 'editor' };
   if (get && (path === '/owner' || path === '/owner/')) return { kind: 'page', cap: 'manage', page: 'owner' };
+  // 도움말 (2026-11-29): 로그인한 사람 누구나 (역할 상관없이 — 리모컨 · 출력 열쇠로 들어온 기기도)
+  if (get && (path === '/help' || path === '/help/')) return { kind: 'page', cap: null, page: 'help' };
   if (get && path === '/events') {
     const c = clientName(query.get('client') || 'main');
     return c ? { kind: 'events', cap: c === 'remote' ? 'remote' : 'view', client: c } : null;

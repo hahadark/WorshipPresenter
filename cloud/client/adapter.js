@@ -24,6 +24,16 @@
     } catch (e) { /* 저장 안 됨 */ }
   }
 
+  // 도움말 링크 (2026-11-29): 클라우드의 리모컨 · 편집기 페이지(설치판과 같은 web/ 페이지)에만 작게 — 설치판 페이지는 그대로
+  if (CFG.page === 'remote' || CFG.page === 'editor') {
+    document.addEventListener('DOMContentLoaded', function () {
+      var a = document.createElement('a');
+      a.href = '/help'; a.target = '_blank'; a.rel = 'noopener'; a.id = 'wp-help-link'; a.textContent = '도움말';
+      a.style.cssText = 'position:fixed;right:10px;bottom:8px;font-size:13px;color:#9aa0a8;z-index:50;text-decoration:underline';
+      document.body.appendChild(a);
+    });
+  }
+
   function wsUrl(path) {
     var u = new URL(path, location.href);
     u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
