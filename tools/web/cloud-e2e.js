@@ -194,7 +194,9 @@ function ws(p, headers) {
   {
     const today = await ev("new Date().toLocaleDateString('sv')");
     const deskId = today + '~pcE2E' + Date.now().toString(36);
-    const at = new Date(Date.now() - 3600_000).toISOString();
+    // 설치판 기록은 웹 기록보다 앞 (한 시간 전, 단 오늘 안 — 자정 직후면 오늘 0시 1초)
+    const mid = new Date(); mid.setHours(0, 0, 1, 0);
+    const at = new Date(Math.max(Date.now() - 3600_000, mid.getTime())).toISOString();
     const dput = await api(owner, 'PUT', '/api/v1/documents/usage/' + encodeURIComponent(deskId), { day: today, device: 'pcE2E', app: 'desktop', rows: [{ at, kind: 'song', title: '설치판이 띄운 찬양', credit: '', cue: '주일 예배' }] });
     await ev('window.wpUsagePush(); 1');
     let mine = null;
