@@ -185,7 +185,10 @@ async function main() {
   // 유료 교회 (D1): 주인 · 설치판 열쇠 + 견본 성경(개역한글 6장 — 공공 영역, web/app/sample/seed.json)
   const church = 'off-paid-' + Date.now().toString(36).slice(-5);
   const sec = { owner: randomBytes(24).toString('base64url'), bridge: randomBytes(24).toString('base64url') };
-  const hash = (role, s) => createHmac('sha256', AUTH).update(`cred:${church}:${role}:${s}`).digest('hex');
+  const hash = (role, s, ch = church) => createHmac('sha256', AUTH).update(`cred:${ch}:${role}:${s}`).digest('hex');
+  // 대기(standby) 시나리오는 교회를 따로 쓴다 — 앞 시나리오의 설치판이 끊긴 뒤 10분 대기(DESKTOP_GRACE_MS, 점검 12)가 이 교회에 남아
+  // 전체를 돌리면 대기 시험이 처음부터 '잠깐 끊김' 상태로 시작해 실패했다(혼자 돌리면 통과). 대기 시간은 그대로 둔다 — 이 시나리오가 그 '잠깐 끊김' 을 시험한다
+  const standbyChurch = church + '-sb';
   const q = s => `'${String(s).replace(/'/g, "''")}'`;
   const seed = JSON.parse(readFileSync(join(repo, 'web', 'app', 'sample', 'seed.json'), 'utf8'));
   const krv = seed.versions[0];
@@ -194,6 +197,8 @@ async function main() {
   const now = Date.now();
   const sql = [`INSERT INTO churches (id, name, created_at) VALUES (${q(church)}, '오프라인 시험 교회', ${now});`];
   for (const role of ['owner', 'bridge']) sql.push(`INSERT INTO credentials (church_id, id, role, label, secret_hash, created_at) VALUES (${q(church)}, ${q(role + 'k' + now.toString(36))}, ${q(role)}, '시험', ${q(hash(role, sec[role]))}, ${now});`);
+  sql.push(`INSERT INTO churches (id, name, created_at) VALUES (${q(standbyChurch)}, '오프라인 시험 교회 (대기)', ${now});`);
+  for (const role of ['owner', 'bridge']) sql.push(`INSERT INTO credentials (church_id, id, role, label, secret_hash, created_at) VALUES (${q(standbyChurch)}, ${q(role + 's' + now.toString(36))}, ${q(role)}, '시험', ${q(hash(role, sec[role], standbyChurch))}, ${now});`);
   sql.push(`INSERT INTO bible_versions (church_id, id, name, license_note, verses, language, structure, imported_at) VALUES (${q(church)}, 'krv', ${q(krv.meta.name)}, ${q(krv.meta.license)}, ${krv.verses.length}, 'ko', ${q(JSON.stringify(structure))}, ${now});`);
   for (let i = 0; i < krv.verses.length; i += 40) sql.push('INSERT INTO bible_verses (church_id, version, book, chapter, verse, text) VALUES ' + krv.verses.slice(i, i + 40).map(([b, c, v, t]) => `(${q(church)}, 'krv', ${b}, ${c}, ${v}, ${q(t)})`).join(', ') + ';');
   const sqlFile = join(persist, 'seed.sql');
@@ -255,7 +260,9 @@ async function main() {
       if (r.status !== 200) throw new Error('유료 로그인 실패 ' + r.status);
       if (!args.includes('--standby-only')) await scenario({ cookie: cookieOf(r.headers), church, link, bible: true, update: true });
       tierName = 'standby';
-      await standbyScenario({ cookie: cookieOf(r.headers), church, bridgeKey: `${church}.${sec.bridge}` });
+      const rs = await fetch(DIRECT + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', ...W, 'cf-connecting-ip': ip() }, body: JSON.stringify({ church: standbyChurch, secret: sec.owner }) });
+      if (rs.status !== 200) throw new Error('대기 시험 교회 로그인 실패 ' + rs.status);
+      await standbyScenario({ cookie: cookieOf(rs.headers), church: standbyChurch, bridgeKey: `${standbyChurch}.${sec.bridge}` });
     }
     // 무료: 가짜 구글로 시작하기 → 주인 쿠키
     if (!only || only === 'free') {
