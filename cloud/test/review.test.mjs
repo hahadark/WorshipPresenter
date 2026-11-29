@@ -87,7 +87,7 @@ test('10번: If-Match: 0 도 새 문서로 셈 · 문서 바이트 한도 · 사
   assert.equal(await memberLimit({ TIER_CACHE_MS: '0', DB: fakeDb({ tier: 'paid' }) }, 'p1', 50), 50);
   assert.deepEqual(TIER_LIMITS.paid, save, '표는 그대로');
   assert.ok(TIER_LIMITS.paid.requestsPerDay <= 100_000 / 3 && TIER_LIMITS.free.requestsPerDay <= 100_000 / 5, '5번: 교회 하루 요청 한도는 계정 무료 10만의 몇 분의 일');
-  assert.ok(TIER_LIMITS.paid.fileBytes <= 10e9 / 4, '10번: 유료 교회 하나가 R2 무료 몫을 다 채우지 못함');
+  assert.ok(TIER_LIMITS.paid.fileBytes <= 8e9, '10번: 유료 교회 하나가 R2 무료 범위 안전장치(8 GB)를 넘지 못함 (7,000 MiB, 2026-11-29)');
 });
 
 test('9번: 둘러보기는 큐시트 · 찬양만 고침 (템플릿 · 소스 · 설정 · 화면 구성은 막음) · 견본은 못 지움', async () => {

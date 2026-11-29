@@ -14,7 +14,7 @@
 | 6 | 새 리모컨 · 편집기 PIN 은 8자리(예전 6자리도 그대로 됨) · 교회 전체 PIN 하루 상한 200번(넘으면 24시간 새 PIN 로그인 막음, 15분 30번 잠금은 그대로) · 잠금 안내에 '이미 로그인한 기기는 그대로 · 주인 화면에서 새 PIN' | `auth.mjs` · `guard.mjs` · `client/owner.html` · `web/remote/index.html`(입력 칸 12자) |
 | 8 | 휴대폰 카메라 링크를 D1 `phone_links`(0007)에 적음 · 주인 `GET /api/v1/media/phone-links` · `DELETE …/{id}`(붙은 휴대폰도 4003 으로 끊김) · 적히지 않았거나 끊긴 링크는 403 · 기본 12시간(만들 때 `hours` 1~24) · 같은 휴대폰 id 는 같은 링크로만 이어받고, 다른 링크가 같은 id · 이름으로 붙으면 새로 온 쪽을 4009 로 닫음 | `cloud/src/media/*.mjs` · `client/media/phone.js` · `migrations/0007_review.sql` |
 | 9 | 둘러보기 쓰기는 큐시트 · 찬양 · 사용 기록만(템플릿 · 테마 · 겹침 · 매크로 · 화면 구성 · 소스 · 설정은 403 `demo_readonly`) · 견본 문서는 못 지움 | `cloud/src/tiers/index.mjs demoWriteCheck` |
-| 10 | `If-Match: 0` 도 새로 만들기로 셈 · 교회 문서 전체 바이트 `docBytes`(유료 500 MiB · 둘러보기 20 MiB) · 파일 전체 바이트 `fileBytes`(유료 2,000 MiB, 손으로 넣는 `asset_limits` 와 작은 쪽) · 사람 수 `members`(무료 10 · 유료 50)를 등급표에서 | `cloud/src/tiers/*.mjs` · `assets/usage.mjs` · `identity/*.mjs` |
+| 10 | `If-Match: 0` 도 새로 만들기로 셈 · 교회 문서 전체 바이트 `docBytes`(유료 500 MiB · 둘러보기 20 MiB) · 파일 전체 바이트 `fileBytes`(유료 7,000 MiB — 2026-11-29 2,000 에서 올림, 손으로 넣는 `asset_limits` 와 작은 쪽, 계정 전체 8 GB 안전장치는 그대로) · 사람 수 `members`(무료 10 · 유료 50)를 등급표에서 | `cloud/src/tiers/*.mjs` · `assets/usage.mjs` · `identity/*.mjs` |
 | 11 | 문서에서 주인 개인 이메일을 '주인 구글 계정' 으로 | `docs/web/login.md` |
 | 13 | AI 주소의 호스트가 바뀌면 봉인한 키를 지움(같은 요청에 새 키를 주면 그것) | `cloud/src/ai/index.mjs` |
 | 15 | 쉬운 로그인의 이름 전역 잠금(`plogin:<이름>`)을 없앰 — 주소별 잠금 + 메모리 막이만 · 같은 로그인 이름은 다섯 교회까지만 만듦(409 `login_taken`, 쉬운 로그인이 다섯까지 보므로) | `cloud/src/identity/*.mjs` |

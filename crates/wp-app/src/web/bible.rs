@@ -109,6 +109,13 @@ async fn load(core: &Shared) -> Result<(), String> {
         if c.version_id().is_empty() || c.store.list_versions().iter().all(|x| x.id != c.version_id()) {
             c.set_version(&id);
         }
+        // 교회 기본 번역본 (서버가 맨 앞에 default:true 로 준다): 이 브라우저에서 한 번 따른다 — 예전에 처음 받은 번역본(이름 순서로 NIV 등)이
+        // 현재가 된 브라우저도 바로잡는다. 그 뒤 사람이 바꾼 것은 그대로 (기본이 바뀌면 다시 한 번)
+        if ver["default"] == true && c.settings.get()["bibleDefaultSeen"].as_str() != Some(id.as_str()) {
+            c.set_version(&id);
+            let seen = id.clone();
+            c.settings.update(|d| d["bibleDefaultSeen"] = json!(seen));
+        }
         log::info!("성경 {id}: {n}절");
         c.emit(Ev::Ui);
     }

@@ -12,7 +12,19 @@ export async function versions(request, env, url, s) {
   const r = await env.DB.prepare(
     'SELECT id, name, language, license_note AS licenseNote, verses, imported_at AS importedAt FROM bible_versions WHERE church_id = ?1 ORDER BY name',
   ).bind(s.church).all();
-  return json({ ok: true, versions: r.results });
+  return json({ ok: true, versions: withDefault(r.results, await churchBibleVersion(env, s.church)) });
+}
+
+/** 교회 기본 번역본 (교회 설정 문서 settings/church 의 bibleVersion — 2026-11-29). 없으면 '' */
+export async function churchBibleVersion(env, church) {
+  const r = await env.DB.prepare("SELECT json_extract(payload, '$.bibleVersion') AS v FROM documents WHERE church_id = ?1 AND kind = 'settings' AND id = 'church' AND deleted_at IS NULL")
+    .bind(church).first().catch(() => null);
+  return typeof r?.v === 'string' ? r.v : '';
+}
+/** 기본 번역본을 맨 앞에 두고 default:true 를 붙인다 — 웹 조작 화면은 처음 받는 번역본을 현재로 삼고, 기본이 있으면 그것을 따른다 */
+export function withDefault(list, def) {
+  if (!def || !list.some(v => v.id === def)) return list;
+  return [...list.filter(v => v.id === def).map(v => ({ ...v, default: true })), ...list.filter(v => v.id !== def)];
 }
 
 function bookOf(lang, id) {

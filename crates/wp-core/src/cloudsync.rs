@@ -38,6 +38,8 @@ pub const CHURCH: &str = "church";
 pub const CHURCH_KEYS: &[&str] = &[
     "overlays", "macros", "schedule", "stagePresets", "messageTemplates", "people", "scenes", "sources", "outputScenes", "typeScenes", "sceneTransition", "outputTransitions",
     "split", "hymnBackground", "nameTagSeconds", "logoScreenImage", "songSearchUrl",
+    // 교회 기본 성경 번역본 (웹 조작 화면이 처음 열 때 따른다 — 2026-11-29). 설치판의 지금 번역본(versionId)은 PC 마다 그대로
+    "bibleVersion",
 ];
 /// 문서 하나 한도 (서버 DATA_LIMITS.document = 1 MiB)
 const DOC_MAX: usize = 1 << 20;

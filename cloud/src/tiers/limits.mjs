@@ -13,7 +13,8 @@ export const STORE = { demo: 'demo', free: 'drive', paid: 'd1' };
  * - documents: 살아 있는 문서 수 (큐시트 · 찬양 · 템플릿 · 설정 …)
  * - bibleVersions: 넣을 수 있는 번역본 수
  * - fileBytes: 파일(그림 · 영상 · 글꼴 · PDF) 전체 바이트 — 무료는 사용자 드라이브 용량이 한도(null).
- *   유료 2,000 MiB = R2 계정 무료 몫(10 GB)의 1/5 — 한 교회가 계정 전체를 채우지 못하게 (점검 2026-11-28 10번, 안)
+ *   유료 7,000 MiB (2026-11-29 사관님 '실제 교회 자료 다 올려' — 처음 2,000 MiB 에서 올림). 계정 전체는 R2 무료 10 GB 의 80%(8 GB)에서
+ *   멈추는 안전장치(assets/usage.mjs)가 그대로 지킨다 — 교회가 늘면 다시 낮출 것 (점검 2026-11-28 10번)
  * - docBytes: 문서(D1) 전체 바이트 — D1 무료 5 GB 를 한 교회가 채우지 못하게 (점검 10번, 안). 무료는 드라이브(null)
  * - fileMax: 파일 하나 · multipart: 나눠 올리기(90 MiB 넘는 영상)
  * - outputs: 동시에 붙는 화면(출력 · 무대 · OBS) 수 · remotes: 리모컨 PIN 수 · credentials: 기기 열쇠 전체 · members: 사람 계정
@@ -39,7 +40,7 @@ export const TIER_LIMITS = {
     sessionHours: null, resetHours: null, perIpPerMinute: null, entriesPerIpPerHour: null,
   },
   paid: {
-    documents: 20_000, docBytes: 500 * MiB, bibleVersions: 10, fileBytes: 2_000 * MiB, fileMax: null, multipart: true,
+    documents: 20_000, docBytes: 500 * MiB, bibleVersions: 10, fileBytes: 7_000 * MiB, fileMax: null, multipart: true,
     outputs: 20, remotes: 10, credentials: 50, members: 50, ai: 'all',
     requestsPerDay: 30_000, mutations: 20, pullPayloads: 500,
     sessionHours: null, resetHours: null, perIpPerMinute: null, entriesPerIpPerHour: null,
