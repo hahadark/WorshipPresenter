@@ -402,6 +402,7 @@ fn toast_button(act: &str) -> (String, &'static str) {
     match act {
         "undo" => (tr("되돌리기"), "undo-2"),
         "output-on" => (tr("예배당 화면 켜기"), "monitor"),
+        "output-fs" => (tr("전체 화면"), "maximize"),
         "add-dup" => (tr("그래도 하나 더 넣기"), "plus"),
         _ => (tr("확인"), "check"),
     }

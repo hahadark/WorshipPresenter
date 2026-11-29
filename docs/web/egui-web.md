@@ -96,7 +96,7 @@
 | 찬양 | 견본 2곡(직접 쓴 시험 가사)이 큐시트 순서로 들어 있고 미리보기 · 송출 됨. 찬양 라이브러리 검색 화면은 따로 시험하지 않음 |
 | 큐시트 열기 · 순서 고르기 · 글 고치기 | 됨. 고친 것은 브라우저 저장소에 남아 새로 고침 뒤에도 그대로 (`store.rs`) |
 | 미리보기 · 송출 · 다음/이전 · 가리기 | 됨 (단축키 · 단추) |
-| 출력 창 | 같은 브라우저의 새 창(`/outputs/main` · `overlay` · `stage`), 인터넷 없이. 전체 화면은 출력 창에서 두 번 누르기 · F11 |
+| 출력 창 | 같은 브라우저의 새 창(`/outputs/main` · `overlay` · `stage`), 인터넷 없이. 고른 모니터로 옮겨 전체 화면 (`docs/web/output-fullscreen.md`) |
 
 ### 같은 PC 송출 (`live.rs` · `local-live.js`)
 
@@ -189,7 +189,7 @@ egui 는 막은 뒤에도 키를 그대로 받는다(eframe 0.37 `on_keydown` �
 | `cloud/test/e2e/claim.test.mjs` | 3/3 (몰래 밀어내지 않기 · 다시 붙는 설치판 대기 · 돌려주기 · 웹이 떠나면 설치판 · 주인 아니면 못 붙음) |
 | cloud 전체 | 단위 169/169 · 끝에서 끝 61/61 |
 | 실제 IME (마무리 빌드) | Edge 15/15 · Chrome 15/15 |
-| 둘째 모니터 (이 PC, 두 화면) | '창 배치' 권한을 주면(CDP 로 허락) 출력 창이 둘째 화면 자리 · 크기로 열림 (`tools/web/steps/monitor.js`). 전체 화면은 출력 창에서 두 번 누르기 · F11 |
+| 둘째 모니터 (이 PC, 두 화면) | 모니터 고르기 · 그 모니터에 전체 화면 (자동 전체 화면 허용이면 한 번, 아니면 [전체 화면] 한 번 더) — `docs/web/output-fullscreen.md`, 시험 `tools/web/fullscreen-e2e.js` |
 | 설치판 시험 | wp-app 264 · wp-core 389 · parity 46/48 (obs-pip-image · obs-pip-score 는 원래 차이, 최대 화소 차 3.8%) |
 
 ![둘러보기의 웹 조작 화면](images/egui-web-demo-control.png)

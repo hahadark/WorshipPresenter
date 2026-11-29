@@ -51,6 +51,68 @@ fn testing() -> bool {
     std::env::args().any(|x| x == "--shot")
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// [웹판] 이 페이지가 띄운 추가 출력 창 · 마지막으로 본 모니터 목록
+    static WEB_OPENED: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+    static WEB_MONS: std::cell::RefCell<String> = Default::default();
+    static WEB_MAIN_FS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// [웹판] 매 프레임: 모니터 목록(브라우저 도우미가 권한을 받으면 바뀜) · 기억한 모니터 · 추가 출력 창(같은 브라우저의 새 창)
+#[cfg(target_arch = "wasm32")]
+fn web_frame(app: &mut App, extras: &[serde_json::Value]) {
+    use crate::web::live;
+    app.out.monitors = live::monitors();
+    let sig: String = app.out.monitors.iter().map(|m| format!("{}{}x{}{};", m.name, m.size.0, m.size.1, m.primary)).collect();
+    if WEB_MONS.with(|w| std::mem::replace(&mut *w.borrow_mut(), sig.clone())) != sig {
+        // 목록이 바뀜(처음 · 권한을 받음 · 모니터를 꽂음) → 이 브라우저가 기억한 모니터, 없으면 주 모니터가 아닌 것
+        app.monitor = live::chosen_monitor().filter(|m| app.out.monitors.iter().any(|x| x.index == *m)).unwrap_or_else(|| app.out.default_monitor());
+    }
+    // 예배당 창이 전체 화면에서 나옴(Esc) → 창은 그대로 두고 알림에 [전체 화면] (다시)
+    let fs = if live::window_open() { live::is_fullscreen("main") } else { None };
+    if WEB_MAIN_FS.with(|c| c.replace(fs)) == Some(true) && fs == Some(false) {
+        app.core.lock().notify_act(tr("예배당 창이 전체 화면에서 나왔습니다 (창은 그대로 송출 중)."), "info", "output-fs");
+    }
+    for o in extras {
+        let id = o["id"].as_str().unwrap_or("").to_string();
+        if id.is_empty() {
+            continue;
+        }
+        let mon = o["monitor"].as_i64().unwrap_or(-1);
+        let want = o["window"] == true && mon >= 0;
+        let open = live::is_open(&id);
+        let ours = WEB_OPENED.with(|w| w.borrow().contains(&id));
+        if want && !open {
+            let mut c = app.core.lock();
+            let mut off = o.clone();
+            off["window"] = json!(false);
+            if ours {
+                // 사람이 출력 창을 닫음 → 띄우기를 끈다
+                WEB_OPENED.with(|w| w.borrow_mut().remove(&id));
+                let _ = c.save_extra_output(&off);
+                c.notify(tr_args("'{1}' 화면 창이 닫혔습니다.", &[&o["name"].as_str().unwrap_or("")]), "info");
+            } else {
+                drop(c);
+                // 누른 직후(같은 프레임)라 새 창을 열 수 있다. 막히면(예배당 창과 한 번에 켜기 등) 끄고 알림
+                match live::open_window(&id, mon as usize, false) {
+                    Ok(()) => WEB_OPENED.with(|w| {
+                        w.borrow_mut().insert(id.clone());
+                    }),
+                    Err(e) => {
+                        let mut c = app.core.lock();
+                        let _ = c.save_extra_output(&off);
+                        c.notify(format!("{}: {e}", tr("출력 창을 띄우지 못했습니다")), "error");
+                    }
+                }
+            }
+        } else if !want && open && ours {
+            live::close(&id);
+            WEB_OPENED.with(|w| w.borrow_mut().remove(&id));
+        }
+    }
+}
+
 /// 매 프레임: 설정대로 추가 출력 창을 띄우고 끈다
 pub fn frame(app: &mut App) {
     let (mut extras, port) = {
@@ -71,6 +133,12 @@ pub fn frame(app: &mut App) {
         }
         extras = c.extra_outputs();
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_frame(app, &extras);
+        return;
+    }
+    #[allow(unreachable_code)]
     let mut kids = KIDS.lock();
     // 스스로 끝난 창: 띄우기를 끄고 알림
     let mut ended: Vec<(String, Option<i32>)> = vec![];

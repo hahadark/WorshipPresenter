@@ -543,6 +543,8 @@ impl App {
                 }
                 Act::SetMonitor(m) => {
                     self.monitor = m;
+                    #[cfg(target_arch = "wasm32")]
+                    crate::web::live::choose_monitor(m); // [웹판] 브라우저마다 기억
                     c.settings.update(|d| d["rsOutputMonitor"] = json!(m));
                     let port = c.port;
                     drop(c);
@@ -566,6 +568,13 @@ impl App {
                         "undo" => {
                             c.undo_items(false);
                             self.edit = None;
+                        }
+                        // [웹판] 예배당 창을 고른 모니터에 전체 화면으로 (알림 단추를 누른 것 = 사용자 동작이라 넘겨줄 수 있다)
+                        "output-fs" => {
+                            drop(c);
+                            #[cfg(target_arch = "wasm32")]
+                            crate::web::live::fullscreen("main", self.monitor);
+                            continue;
                         }
                         "output-on" => {
                             drop(c);

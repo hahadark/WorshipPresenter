@@ -585,6 +585,11 @@ fn output_ui(ui: &mut egui::Ui, app: &mut App) {
                 }
                 toggled(&core, running, !running);
             }
+            // [웹판] 열린 창이 전체 화면이 아니면 (처음 · Esc 로 나옴) 한 번 눌러 고른 모니터에 전체 화면
+            #[cfg(target_arch = "wasm32")]
+            if running && crate::web::live::is_fullscreen("main") != Some(true) && ui.add(crate::widgets::Btn::new(wp_core::i18n::tr("전체 화면")).icon("maximize").kind(crate::widgets::Kind::Primary)).clicked() {
+                crate::web::live::fullscreen("main", app.monitor);
+            }
             if ui.button(wp_core::i18n::tr("시험용 작은 창")).clicked() {
                 let port = core.lock().port;
                 app.out.open(port, app.monitor, true);
@@ -596,6 +601,8 @@ fn output_ui(ui: &mut egui::Ui, app: &mut App) {
             let t = format!("{}  {}×{}{}", m.name, m.size.0, m.size.1, if m.primary { wp_core::i18n::tr_s("  (주 모니터 · 조작 화면)") } else { "" });
             if ui.radio(app.monitor == m.index, t).clicked() {
                 app.monitor = m.index;
+                #[cfg(target_arch = "wasm32")]
+                crate::web::live::choose_monitor(m.index); // [웹판] 브라우저마다 기억
                 core.lock().settings.update(|d| d["rsOutputMonitor"] = json!(m.index));
                 if app.out.running() {
                     let port = core.lock().port;

@@ -27,6 +27,23 @@ pub mod outbox; // 6단계: 올릴 줄 (POST /api/v1/sync 20개씩)
 pub mod store;
 pub mod usage;
 
+/// 점검용: 이 브라우저가 고른 모니터 (없으면 주 모니터가 아닌 것)
+fn out_pick() -> usize {
+    let mons = live::monitors();
+    live::chosen_monitor().or_else(|| mons.iter().find(|m| !m.primary).map(|m| m.index)).unwrap_or(0)
+}
+
+/// 점검용: 모니터 목록 · 예배당 창 상태
+fn out_debug(app: &crate::app::App) -> serde_json::Value {
+    serde_json::json!({
+        "monitors": live::monitors().iter().map(|m| serde_json::json!({ "index": m.index, "name": m.name, "w": m.size.0, "h": m.size.1, "primary": m.primary })).collect::<Vec<_>>(),
+        "chosen": app.monitor,
+        "open": live::window_open(),
+        "fs": live::is_fullscreen("main"),
+        "stageOpen": live::is_open("stage"),
+    })
+}
+
 /// 브라우저 안에서 쓰는 가짜 경로 (실제 폴더가 아니라 저장소 열쇠의 앞머리)
 pub const DATA_DIR: &str = "/wp/data";
 pub const WEB_DIR: &str = "/wp/web";
@@ -102,7 +119,11 @@ impl eframe::App for WebApp {
             let g = self.0.core.lock();
             (crate::camscan::choices(&g).iter().map(|c| json_pair(&c.device_id, &c.label)).collect::<Vec<_>>(), g.store.list_versions().iter().map(|v| v.id.clone()).collect::<Vec<_>>(), g.camera_probing())
         };
-        let s = serde_json::json!({ "search": self.0.search, "cue": cue, "focus": focus, "live": live, "cloud": format!("{:?}", cloud::state()), "cloudButtons": cloud::debug_rects(), "cloudTrace": cloud::trace_dump(), "pointer": ui.ctx().input(|i| serde_json::json!({ "down": i.pointer.any_down(), "pos": i.pointer.latest_pos().map(|p| [p.x, p.y]), "drag": i.pointer.is_decidedly_dragging(), "focused": i.focused })), "wantsPtr": ui.ctx().egui_wants_pointer_input(), "frame": ui.ctx().cumulative_frame_nr(), "aiWaiting": wp_core::web::ai::waiting(), "mediaBusy": media::busy(), "offline": offline::debug(), "store": store::debug(), "cameras": cams, "camProbing": probing, "versions": versions, "recap": crate::recap_ui::debug(), "usage": usage::debug() }).to_string();
+        let toast = {
+            let g = self.0.core.lock();
+            serde_json::json!({ "text": g.toast.as_ref().map(|t| t.0.clone()), "act": g.toast_act })
+        };
+        let s = serde_json::json!({ "search": self.0.search, "cue": cue, "focus": focus, "live": live, "cloud": format!("{:?}", cloud::state()), "cloudButtons": cloud::debug_rects(), "cloudTrace": cloud::trace_dump(), "pointer": ui.ctx().input(|i| serde_json::json!({ "down": i.pointer.any_down(), "pos": i.pointer.latest_pos().map(|p| [p.x, p.y]), "drag": i.pointer.is_decidedly_dragging(), "focused": i.focused })), "wantsPtr": ui.ctx().egui_wants_pointer_input(), "frame": ui.ctx().cumulative_frame_nr(), "aiWaiting": wp_core::web::ai::waiting(), "mediaBusy": media::busy(), "offline": offline::debug(), "store": store::debug(), "cameras": cams, "camProbing": probing, "versions": versions, "recap": crate::recap_ui::debug(), "usage": usage::debug(), "out": out_debug(&self.0), "toast": toast }).to_string();
         DEBUG.with(|d| *d.borrow_mut() = s);
     }
 }
@@ -207,6 +228,15 @@ pub fn start() {
         }
         ss.forget();
         // wpRecap(날짜, 받아 적은 글) → 예배 후 정리 창 (메뉴 'ai:recap' 과 같은 창) · wpUsagePush() → 사용 기록 지금 올리기
+        // wpOutOpen() · wpOutFs() → 예배당 창 열기 · 전체 화면 (점검: Runtime.evaluate userGesture 로 '누른 직후' 처럼)
+        let oo = Closure::<dyn Fn() -> String>::new(|| live::open_window("main", out_pick(), false).err().unwrap_or_default());
+        let of = Closure::<dyn Fn() -> bool>::new(|| live::fullscreen("main", out_pick()));
+        if let Some(w) = web_sys::window() {
+            let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpOutOpen"), oo.as_ref());
+            let _ = js_sys::Reflect::set(&w, &JsValue::from_str("wpOutFs"), of.as_ref());
+        }
+        oo.forget();
+        of.forget();
         let rc = Closure::<dyn Fn(String, String)>::new(|day: String, text: String| crate::recap_ui::open_day(&day, &text));
         let up = Closure::<dyn Fn()>::new(|| SHARED_DBG.with(|s| if let Some(sh) = s.borrow().as_ref() { wasm_bindgen_futures::spawn_local(usage::push(sh.clone())) }));
         if let Some(w) = web_sys::window() {

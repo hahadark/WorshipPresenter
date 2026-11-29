@@ -231,6 +231,11 @@ pub fn set_ctx(ctx: egui::Context) {
     CTX.with(|c| *c.borrow_mut() = Some(ctx));
 }
 
+/// 다른 모듈이 비동기 일을 마친 뒤 화면을 다시 그리게
+pub fn repaint_now() {
+    repaint();
+}
+
 fn repaint() {
     CTX.with(|c| {
         if let Some(ctx) = c.borrow().as_ref() {

@@ -834,8 +834,25 @@ impl App {
             }
             ui.separator();
             ui.horizontal(|ui| {
+                #[cfg(target_arch = "wasm32")]
+                let running = crate::web::live::is_open("stage");
+                #[cfg(not(target_arch = "wasm32"))]
                 let running = self.tb.stage_child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
-                if ui.button(if running { wp_core::i18n::tr_s("무대 화면 창 닫기") } else { wp_core::i18n::tr_s("무대 화면 창 열기") }).clicked() {
+                let pressed = ui.button(if running { wp_core::i18n::tr_s("무대 화면 창 닫기") } else { wp_core::i18n::tr_s("무대 화면 창 열기") }).clicked();
+                // [웹판] 같은 브라우저의 새 창: 예배당 창과 다른 모니터가 있으면 그 모니터에(전체 화면 길은 예배당 창과 같음), 없으면 작은 창
+                #[cfg(target_arch = "wasm32")]
+                if pressed {
+                    if running {
+                        crate::web::live::close("stage");
+                    } else {
+                        let other = self.out.monitors.iter().find(|m| !m.primary && m.index != self.monitor).map(|m| m.index);
+                        if let Err(e) = crate::web::live::open_window("stage", other.unwrap_or(0), other.is_none()) {
+                            self.core.lock().notify(e, "error");
+                        }
+                    }
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if pressed {
                     if let Some(mut ch) = self.tb.stage_child.take() { let _ = ch.kill(); }
                     if !running {
                         let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("wp-output.exe"))).unwrap_or_default();

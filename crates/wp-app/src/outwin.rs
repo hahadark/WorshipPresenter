@@ -84,14 +84,24 @@ impl OutWin {
     }
     pub fn new() -> Self {
         let mut o = Self { child: None, monitors: vec![], error: String::new(), exited: None, extra_args: vec![], stderr: Default::default(), exit_reason: String::new() };
-        o.refresh_monitors();
-        o
+        #[cfg(target_arch = "wasm32")]
+        {
+            o.monitors = crate::web::live::monitors(); // [웹판] 권한을 묻지 않고 지금 아는 것만 (묻기는 누른 뒤)
+            return o;
+        }
+        #[allow(unreachable_code)]
+        {
+            o.refresh_monitors();
+            o
+        }
     }
 
     pub fn refresh_monitors(&mut self) {
         #[cfg(target_arch = "wasm32")]
         {
-            self.monitors = crate::web::live::monitors(); // [웹판] 출력 창 = 같은 브라우저의 새 창
+            // [웹판] 출력 창 = 같은 브라우저의 새 창. '모니터 다시 찾기' 를 누른 것이라 창 관리 권한을 물어도 된다
+            crate::web::live::refresh_monitors(true);
+            self.monitors = crate::web::live::monitors();
             return;
         }
         let out = no_window(Command::new(exe()).arg("--list")).output();
