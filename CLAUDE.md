@@ -12,7 +12,8 @@ Electron 판 워십프리젠터(`F:\aside\WorshipCue`, 저장소 `hahadark/Worsh
 - **모델 (2026-11-15 사용자 지시): 클로드 페이블로 진행한다. 최근 확인한 작업자 모델은 claude-code/claude-fable-5-2.** 2026-11-12~13 일부 작업은 챗GPT 구독(gpt-6.1-sol)으로 했다. 별도 유료 API로 자동 전환하지 않는다. 클로드 사용량을 다 쓰면 멈추고, 회복 뒤 사용자가 지정한 예약으로 이어서 한다. 2026-11-16 01시·06시 예약은 끝났으므로 새 예약이 있는지 확인한다.
 - 릴리스·푸시는 사용자가 시킬 때만. 커밋은 작업 단위마다.
 - 릴리스 전 필수: `tools\parity\run.ps1` 로 조작 화면 그림과 실제 웹 출력을 나란히 비교해 차이가 없을 것 (2.0.0 에서 미리보기·LIVE 가 실제 출력과 달랐던 사고, 2026-11-15). 테스트 통과만으로 릴리스하지 않는다.
-- 릴리스 순서: Cargo.toml 4곳 버전 → 커밋 → `tools\release.ps1 -Version X.Y.Z` (dist\ 에 Setup.exe·Portable.zip·latest.yml) → 설치 파일을 `/S /TEST /D=<임시>` 로 점검 → `git push origin master:rust` → `gh release create vX.Y.Z --target rust --draft` 로 세 파일 올리기 → 확인 뒤 `gh release edit vX.Y.Z --draft=false --latest`. 맥 빌드는 아직 없다.
+- 릴리스 순서: Cargo.toml 4곳 버전 → 커밋 → `tools\release.ps1 -Version X.Y.Z` (dist\ 에 Setup.exe·Portable.zip·latest.yml) → 설치 파일을 `/S /TEST /D=<임시>` 로 점검 → `git push origin rust` → `gh release create vX.Y.Z --target <커밋> --draft` 로 세 파일 올리기 → 맥 dmg 는 `gh workflow run mac.yml --ref rust` 산출물을 내려받아 올리기 → 확인 뒤 `gh release edit vX.Y.Z --draft=false --latest`.
+- **저장소 기본 가지는 `rust` (2026-11-30 사용자 결정).** 원격에는 `rust` 만 푸시한다. `mac-build` 가지는 지웠으니 다시 만들지 않는다. `web` · `web-*` 가지는 웹판 작업 흐름용이라 남겨 둔다.
 - Electron 판 저장소와 사용자의 실제 자료(`%APPDATA%\WorshipCue\data`)는 건드리지 않는다. Rust 판은 처음 실행할 때 그 자료를 **복사**(SQLite backup API·임시 파일 검증 후 교체)해서 `%APPDATA%\WorshipPresenter-rs\data` 에서 쓴다.
 - 점검은 `--data <임시 폴더>` 로. 사용자가 띄워 둔 프로그램을 끄지 않는다.
 - 저작권 있는 번역본·찬송가 자료(`data-personal/`)는 저장소에 넣지 않는다.
@@ -68,10 +69,14 @@ Electron 판 워십프리젠터(`F:\aside\WorshipCue`, 저장소 `hahadark/Worsh
 
 - 주인 말: 미리보기 없이 바로 송출할 때 경고하지 말 것. 위 주황 띠(direct_band) · 미리보기를 끌 때 알림을 없앴다. 모드 표시는 아래 상태 줄 [미리보기 | 바로 송출] 구획 단추 · 상태 표시창의 흐린 '바로 송출' 글자만. 경고색·되살리는 설정을 다시 넣지 말 것. 예배당 화면 꺼짐 경고는 그대로.
 
-## 2026-11-30 외부 큐 연동 (2027 신년축복성회 중계 큐, 아직 릴리스 전)
+## 2026-11-30 외부 큐 연동 → 2.3.0 공개
 
 - 설정 → 원격 · 장비 연결 → 외부 큐 연동 (`cueLink`). 송출하는 곡 제목 · 슬라이드 부분(V1 · 후렴 …)을 바깥 큐 Worker `POST /api/follow` 로 보낸다. 네트워크는 따로 도는 스레드에서만, 최신 신호 하나만, 실패는 무시·재시도 — 송출은 절대 기다리지 않는다. 순서 편집칸 `부분 표시`(partMarks)는 연동을 켰을 때만 보인다. 세부는 docs/cue-link.md.
 - 가사 이름표 `[C]` `[B]` `[E]` 는 코드로 읽혀 이름표가 안 된다 → `[후렴]` `[브릿지]` `[엔딩]`.
+- **2.3.0 공개 (2026-11-30)**: https://github.com/hahadark/WorshipPresenter/releases/tag/v2.3.0 (Latest, 태그 v2.3.0 = rust 56e2016). 자산 4개 올린 것과 내려받은 것 SHA-256 같음, 공개 latest.yml = 2.3.0. 시험 wp-app 281 · wp-core 392 (21 제외) · wp-output 1, 맥 CI(run 46419962350) 280 · 390 · 1. parity 48/48 같은 글자 크기(화소 차 최대 4.3%), scenes e2e 6 · outputs 9 · auto 20. 설치판 /S /TEST 설치 · 실행, 이 PC 설치판 2.1.1 → 2.3.0, 연동 켜고 '지금 보내 보기' → 연결됨.
+- 같이 고침: 새 판이 기본 설정 칸을 늘리면 1.x 설정 지문이 달라져, 1.x 가 그대로여도 '1.x 자료가 더 최근에 바뀌었습니다' 창이 뜨던 일(firstrun.rs recheck). 기본 칸을 늘릴 때는 settings_stamp 가 달라진다는 점을 기억할 것.
+- 남은 일: main 의 사용자 설명서에는 외부 큐 연동이 아직 없다(rust 만 푸시하라는 지시). 맥은 같은 자료 폴더로 두 번 켜는 것을 막지 못한다(2.2.0 CI 에서도 second=RUNNING).
+- parity 점검 앱은 창을 화면 밖(WP_SHOT_OFFSCREEN=1)에 두면 사진이 거의 안 찍힌다 → 화면 안에서 돌릴 것.
 
 ## 구조
 
