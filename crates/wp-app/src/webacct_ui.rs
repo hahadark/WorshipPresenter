@@ -299,7 +299,12 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
                 note(ui, &tr("고른 교회로 중계 큐 · 클라우드 연결 · 자료 동기화가 함께 바뀝니다."));
             } else if let Some(c) = list.first() {
                 ui.label(label_of(c));
-            } else {
+            }
+            if !list.is_empty() && conn.is_none() {
+                // 계정의 교회를 모두 주인이 끊음 (계정 열쇠는 살아 있음)
+                let r = ui.label(RichText::new(tr("이 교회 주인이 웹판에서 이 PC 연결을 끊었습니다. 다시 쓰려면 주인에게 부탁하거나 로그아웃 뒤 다시 로그인하세요.")).small().color(p.warn));
+                mark("webacct-blocked", r.rect);
+            } else if list.is_empty() {
                 ui.label(RichText::new(tr("이 계정이 들어간 교회가 없습니다. 웹판에서 교회를 만들거나 초대를 받아 주세요.")).color(p.warn));
             }
             if !role.is_empty() && !webacct::can_send(&role) {
@@ -327,6 +332,8 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
             note(ui, &tr("인터넷이 끊겨도 예배 송출은 멈추지 않고, 다시 이어지면 마지막 자리만 보냅니다."));
             if custom_on {
                 ui.label(RichText::new(tr("'고급'의 따로 띄운 외부 큐가 켜져 있어 그쪽으로 보냅니다 (교회 중계 큐 대신).")).small().color(p.warn));
+            } else if on && conn.is_none() {
+                ui.label(RichText::new(tr("보낼 교회가 없어 보내지 않습니다.")).small().color(p.warn));
             } else if on {
                 let (txt, warn) = cue_status();
                 let r = ui.label(RichText::new(txt).small().color(if warn { p.warn } else { p.text2 }));
