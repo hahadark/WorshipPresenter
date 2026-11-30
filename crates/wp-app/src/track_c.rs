@@ -201,6 +201,11 @@ pub fn windows(app: &mut App, ctx: &egui::Context, acts: &mut Vec<Act>) {
         if let Some(cat) = arg("--settings-cat").and_then(|k| crate::settings_ui::items::Cat::from_key(&k)) {
             app.tc.settings.open_cat(cat);
         }
+        // 점검용 --settings-goto <항목 id>: 검색 결과를 누른 것처럼 그 항목으로 (분류 열고 보이게 스크롤)
+        if let Some(id) = arg("--settings-goto") {
+            app.tc.settings.open = true;
+            app.tc.settings.goto(&id, 0.0);
+        }
         if let Some(q) = arg("--settings-q") {
             app.tc.settings.open = true;
             app.tc.settings.query = q;
