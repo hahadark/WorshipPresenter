@@ -85,6 +85,8 @@ pub mod usage; // [트랙 C]
 // [트랙 D] 외부 연동·리모컨·내부망
 pub mod companion;
 pub mod cuelink; // 외부 큐 연동 (중계 큐 페이지가 송출하는 곡 · 부분을 따라가게)
+pub mod keystore; // 비밀 하나를 Windows 자격 증명 · 맥 키체인에만 (웹 계정 PC 열쇠)
+pub mod webacct; // 웹 계정으로 설치판 로그인 · 교회 고르기 (docs/web/desktop-login.md)
 pub mod devices;
 pub mod dpapi;
 pub mod lan;

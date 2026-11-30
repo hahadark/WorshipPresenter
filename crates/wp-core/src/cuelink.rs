@@ -6,7 +6,9 @@
 //! - 전송 스레드는 '가장 최근 신호 하나'만 들고 있다. 밀린 신호는 버리고 마지막 것만 보낸다.
 //! - 짧은 시간 제한(연결 1.5초 · 전체 3초), 실패는 무시하고 1→2→4…10초 간격으로 마지막 신호를 다시 보낸다.
 //!
-//! 설정 `cueLink` {enabled, url, token}. token 은 큐 서버의 진행자 PIN 이나 연동용 토큰(FOLLOW_TOKEN).
+//! 설정 `cueLink` {enabled, url, token, church}. token 은 큐 서버의 진행자 PIN 이나 연동용 토큰(FOLLOW_TOKEN).
+//! `church` 를 켜면 웹 계정으로 로그인한 교회의 중계 큐(웹판 /c/<교회>/cue)로 보낸다 (webacct, 열쇠는 보관함에서).
+//! 둘 다 켜져 있으면 따로 띄운 외부 큐(enabled · url)가 먼저다 — 신년성회처럼 따로 띄운 Worker 와 같이 쓸 때 (사관님 결정 Q8).
 //! 부분 이름 규칙은 바깥 큐 저장소 README 와 docs/cue-link.md 에 있다.
 
 use crate::core::{Core, Ev, Shared};
@@ -28,6 +30,10 @@ pub struct Cfg {
 pub fn cfg_of(s: &Value) -> Option<Cfg> {
     let c = &s["cueLink"];
     if !c["enabled"].as_bool().unwrap_or(false) {
+        // 교회 중계 큐 (웹 계정): 로그인 · 송출할 수 있는 역할일 때만
+        if c["church"].as_bool().unwrap_or(false) {
+            return crate::webacct::cue_target(s).map(|(url, token)| Cfg { url, token });
+        }
         return None;
     }
     let url = c["url"].as_str().unwrap_or("").trim().trim_end_matches('/').to_string();
@@ -219,7 +225,8 @@ pub fn post(agent: &ureq::Agent, cfg: &Cfg, body: &Value) -> Result<Value, Strin
     let v: Value = resp.body_mut().read_json().unwrap_or(Value::Null);
     match code {
         200..=299 => Ok(v),
-        401 | 403 => Err(format!("PIN·토큰이 틀림 (HTTP {code})")),
+        // 웹판 교회 중계 큐는 까닭을 글로 준다 (끊긴 PC · 보기만 역할 …)
+        401 | 403 => Err(v["error"].as_str().map(String::from).unwrap_or_else(|| format!("PIN·토큰이 틀림 (HTTP {code})"))),
         _ => Err(format!("HTTP {code} {}", v["reason"].as_str().unwrap_or(""))),
     }
 }

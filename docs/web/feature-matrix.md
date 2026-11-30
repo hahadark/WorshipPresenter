@@ -168,6 +168,7 @@
 | 자료 | 성경 번역본 · 주석서 (`bible` `commentary`) | 방식이 달라짐 | 교회 D1, 로그인 뒤 | 2 |
 | 자료 | 인터넷 가사 · PPT 찾기 동의 (`webConsent`) | 그대로 됨 | 동의 값 그대로, 실제 가져오기는 Worker | 5 |
 | 백업 | 동기화 · 자동 백업 · 큐시트 관리 · 사용 기록 (`sync` `cues` `usage`) | 방식이 달라짐 | 위 '파일' 메뉴 | 2, 6 |
+| 웹 계정 | 웹 계정으로 설치판 로그인 · 교회 고르기 · 교회 중계 큐 따라가기 · 웹판 주소 · 따로 띄운 외부 큐 (`webacct` `webAccount.url` `cueLink.enabled` `cueLink.url` `cueLink.token` `cuelink-status`) | 방식이 달라짐 | 웹판에서는 로그인한 브라우저 자체가 계정. 중계 큐는 웹판 /c/<교회>/cue (docs/web/church-cue.md), 설치판 로그인은 docs/web/desktop-login.md | 8 |
 | 원격 | 휴대폰 리모컨 (`remote`) | 그대로 됨 | 1단계 구현 | 1 |
 | 원격 | 스트림덱 · 장비 · 카메라 · 내부망 출력 · 연결 점검 (`trigger` `devices` `cameras` `lan2` `diagnose`) | 방식이 달라짐 | 위 '연결' · '도움말' 메뉴 | 3, 4 |
 | 정보 | 지금 버전 · 정보 · 단축키 (`version` `about` `help-keys`) | 그대로 됨 | 웹판 버전 + 계약 버전(protocol) 표시 | 3 |

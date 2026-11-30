@@ -195,7 +195,11 @@ pub fn windows(app: &mut App, ctx: &egui::Context, acts: &mut Vec<Act>) {
             }
         }
     }
-    // 점검용: --settings-cat send|output|obs|ui|keys|data|backup|remote|about · --settings-q "찾을 글"
+    // 다른 창 · 메뉴에서 '웹 계정 · 클라우드 분류를 열어 달라' (webacct_ui::request_open)
+    if crate::webacct_ui::take_open_request() {
+        app.tc.settings.open_cat(crate::settings_ui::items::Cat::Account);
+    }
+    // 점검용: --settings-cat send|output|obs|ui|keys|data|backup|account|remote|about · --settings-q "찾을 글"
     if !SET_ARGS.swap(true, std::sync::atomic::Ordering::SeqCst) {
         let arg = |n: &str| std::env::args().position(|x| x == n).and_then(|i| std::env::args().nth(i + 1));
         if let Some(cat) = arg("--settings-cat").and_then(|k| crate::settings_ui::items::Cat::from_key(&k)) {
