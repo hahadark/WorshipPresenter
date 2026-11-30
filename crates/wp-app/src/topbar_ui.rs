@@ -306,7 +306,7 @@ impl App {
     }
 
     /// 송출했는데 예배당 화면이 꺼져 있고 자동으로 켜지도 않을 때, 꺼진 동안 한 번만 알림 + [예배당 화면 켜기]
-    pub(super) fn warn_output_off_after_send(&mut self) {
+    pub(crate) fn warn_output_off_after_send(&mut self) {
         // 화면 스레드 하나에서만 쓴다 (시험은 시험마다 스레드가 달라 서로 영향을 주지 않는다)
         thread_local!(static WARNED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
         if self.out.running() {
@@ -401,7 +401,7 @@ impl App {
 /// 알림 단추 글·아이콘 (Core::notify_act 의 act 이름)
 fn toast_button(act: &str) -> (String, &'static str) {
     match act {
-        "undo" => (tr("되돌리기"), "undo-2"),
+        "undo" | "undo-basket" => (tr("되돌리기"), "undo-2"),
         "output-on" => (tr("예배당 화면 켜기"), "monitor"),
         "add-dup" => (tr("그래도 하나 더 넣기"), "plus"),
         _ => (tr("확인"), "check"),

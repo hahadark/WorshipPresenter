@@ -44,7 +44,7 @@ pub(crate) enum VerseAct {
 }
 
 /// 성경 검색 결과·성경 순서의 절 줄: 미리보기 · ▶ 바로 송출 · 큐시트에 넣기 · 복사
-pub(crate) fn verse_menu(resp: &Response, title: &str, reference: &str, text: &str) -> Option<VerseAct> {
+pub(crate) fn verse_menu(resp: &Response, title: &str, reference: &str, text: &str, basket: impl Fn() -> crate::basket_ui::Src) -> Option<VerseAct> {
     let mut out = None;
     resp.context_menu(|ui| {
         ui.set_min_width(250.0);
@@ -59,6 +59,7 @@ pub(crate) fn verse_menu(resp: &Response, title: &str, reference: &str, text: &s
         if item(ui, "cue", Some("book-open"), &tr("이 본문을 큐시트에 넣기 (고른 순서 다음)"), "", true, false) {
             out = Some(VerseAct::AddCue);
         }
+        crate::basket_ui::menu_items(ui, basket);
         if item(ui, "copy", Some("copy"), &tr("장절·본문 복사"), "", true, false) {
             crate::widgets::copy_notice(ui.ctx(), format!("{reference} {text}").trim().to_string(), tr("복사했습니다."));
         }
@@ -88,7 +89,7 @@ impl LibOp {
 
 /// 라이브러리 줄·칸 (ctxmenu.js libraryMenu): 머리(이름) · '큐시트에 넣기 (고른 순서 다음)  더블클릭' · 그 줄의 단추들.
 /// 고른 것의 op 를 돌려준다 ('큐시트에 넣기' 는 "cue")
-pub(crate) fn lib_menu(resp: &Response, name: &str, can_add: bool, ops: &[LibOp]) -> Option<&'static str> {
+pub(crate) fn lib_menu(resp: &Response, name: &str, can_add: bool, ops: &[LibOp], basket: Option<&dyn Fn() -> crate::basket_ui::Src>) -> Option<&'static str> {
     let mut out = None;
     resp.context_menu(|ui| {
         ui.set_min_width(240.0);
@@ -98,6 +99,9 @@ pub(crate) fn lib_menu(resp: &Response, name: &str, can_add: bool, ops: &[LibOp]
             if item(ui, "cue", Some("file-plus"), &tr("큐시트에 넣기 (고른 순서 다음)"), &tr("더블클릭"), true, false) {
                 out = Some("cue");
             }
+        }
+        if let Some(src) = basket {
+            crate::basket_ui::menu_items(ui, src);
         }
         if !ops.is_empty() {
             ui.separator();
@@ -207,6 +211,14 @@ fn clear_items(app: &mut App, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
 pub(crate) fn pane_menu(app: &mut App, resp: &Response, is_live: bool, acts: &mut Vec<Act>) {
     resp.context_menu(|ui| {
         ui.set_min_width(250.0);
+        let at = {
+            let c = app.core.lock();
+            if is_live { c.pres.live.as_ref().map(|l| l.deck.index) } else { c.pres.preview.as_ref().map(|d| d.index) }
+        };
+        if let Some(k) = at {
+            crate::basket_ui::menu_items(ui, || crate::basket_ui::Src::Slide { live: is_live, k });
+            ui.separator();
+        }
         if is_live {
             head(ui, &tr("LIVE (송출 중)"));
             if item(ui, "next", None, &tr("다음 슬라이드"), "F6", true, false) {

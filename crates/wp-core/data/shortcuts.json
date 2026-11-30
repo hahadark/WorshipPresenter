@@ -23,7 +23,8 @@
   "quickText": "즉석 자막 (글을 써서 바로 송출)",
   "messages": "회중 메시지 (유아실 호출 · 차량 이동)",
   "printCue": "큐시트 인쇄",
-  "toggleViewers": "뷰어 보기: 둘 다 · 송출 중만 바꾸기"
+  "toggleViewers": "뷰어 보기: 둘 다 · 송출 중만 바꾸기",
+  "basketAdd": "바구니에 담기 (지금 고른 슬라이드 · 순서)"
  },
  "defaults": {
   "focusSearch": "Ctrl+K",
@@ -49,6 +50,7 @@
   "quickText": "Ctrl+T",
   "messages": "Ctrl+M",
   "printCue": "Ctrl+P",
-  "toggleViewers": "Ctrl+Shift+L"
+  "toggleViewers": "Ctrl+Shift+L",
+  "basketAdd": "Ctrl+Shift+B"
  }
 }

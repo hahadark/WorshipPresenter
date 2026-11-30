@@ -53,7 +53,7 @@ impl App {
                 self.pro_toggle_inspector();
             }
             let mut tl = self.pro_timeline_visible();
-            if ui.checkbox(&mut tl, tr("아래 예배 시간표")).changed() {
+            if ui.checkbox(&mut tl, tr("아래 서랍 (바구니 · 예배 시간표)")).changed() {
                 self.pro_toggle_timeline();
             }
             ui.add_space(6.0);
@@ -435,6 +435,7 @@ impl App {
             Pane::Media => {
                 self.media_panel(ui);
             }
+            Pane::Basket => self.basket_body(ui, s, acts),
             Pane::Preview => self.deck_view(
                 ui,
                 &tr("미리보기"),

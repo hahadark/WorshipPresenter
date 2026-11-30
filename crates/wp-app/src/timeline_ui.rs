@@ -3,14 +3,13 @@
 //! 실제 있는 자료만 그린다: 큐시트 시작 시각(`start_time`) + 순서마다 길이(`duration`, 분) → 순서 막대,
 //! 지금 시각 세로선(재생 헤드), 무대 타이머(지금 돌고 있는 것 + 순서의 '송출할 때 자동으로: 타이머 N분').
 //! 시안의 '음악 · OBS 장면' 줄은 예정 자료가 없어 넣지 않았다. 끌어서 길이 바꾸기 같은 조작도 없다.
-//! 좁은 창(높이 760 미만)에서는 머리 띠만 보이고, 머리의 단추로 펼친다.
+//! 머리 띠 · 접기는 아래 서랍(basket_ui)이 맡는다: [바구니 | 예배 시간표].
 use crate::app::{App, Snap};
 use crate::theme::{self, alpha, mix, pal};
 use eframe::egui::{self, Align2, Color32, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use serde_json::Value;
 use wp_core::i18n::{tr, tr_args};
 
-const HEAD_H: f32 = 28.0;
 const RULER_H: f32 = 20.0;
 const LANE_H: f32 = 46.0;
 const LANE2_H: f32 = 32.0;
@@ -116,74 +115,62 @@ fn scene_lane(ui: &egui::Ui, pt: &egui::Painter, lane: Rect, clips: &[Clip], xof
     }
 }
 
+/// 지금 송출 중 · '다음' 순서 번호, 시작 시각, 예정 늦음(분)
+fn state(app: &App, ctx: &egui::Context, s: &Snap) -> (String, Option<usize>, Option<usize>, Option<f64>) {
+    let (start, live_idx) = {
+        let c = app.core.lock();
+        let st = c.cue.as_ref().map(|c| c.start_time.clone()).unwrap_or_default();
+        // 송출 중 순서가 지금 열린 큐시트의 것일 때만 순서 번호로 본다 (바구니 것이 나가는 중이면 끊긴 자리)
+        let li = s.live.as_ref().filter(|l| l.deck.passage["cueId"].as_str() == Some(s.cue_id.as_str())).and_then(|l| l.deck.passage["cueIndex"].as_i64()).filter(|i| *i >= 0).map(|i| i as usize);
+        let li = li.or_else(|| s.live.as_ref().and_then(|l| c.basket_resume_index(&l.deck.passage)));
+        (st, li)
+    };
+    let next_idx = s.preview.as_ref().filter(|d| d.passage["cueId"].as_str() == Some(s.cue_id.as_str())).and_then(|d| d.passage["cueIndex"].as_i64()).filter(|i| *i >= 0).map(|i| i as usize).filter(|i| Some(*i) != live_idx).or_else(|| live_idx.map(|i| i + 1).filter(|i| *i < s.items.len()));
+    let planned = plan(&start, &s.items);
+    let total: f64 = planned.as_ref().map(|(_, c)| c.iter().map(|x| x.len).sum()).unwrap_or(0.0);
+    // 늦음/빠름: 송출 중 순서의 예정 시작 ↔ 실제로 송출을 시작한 때
+    let delay = match (&planned, live_idx) {
+        (Some((_, clips)), Some(i)) if clips.get(i).is_some_and(|c| c.len > 0.0 || total > 0.0) => {
+            let at = ctx.data(|d| d.get_temp::<(String, i64)>(Id::new("pro-live-start"))).map(|x| x.1).unwrap_or(0);
+            if at > 0 {
+                let started = ((at + (crate::probar_ui::local_ms() - wp_core::util::now_ms())).rem_euclid(86_400_000)) as f64 / 60_000.0;
+                let d = started - clips[i].start;
+                (d.abs() < 180.0).then_some(d)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    (start, live_idx, next_idx, delay)
+}
+
+/// 서랍 머리에 보일 한 줄: 시작 – 마침 · 늦음
+pub(crate) fn summary(app: &App, s: &Snap) -> String {
+    let start = app.core.lock().cue.as_ref().map(|c| c.start_time.clone()).unwrap_or_default();
+    let planned = plan(&start, &s.items);
+    let total: f64 = planned.as_ref().map(|(_, c)| c.iter().map(|x| x.len).sum()).unwrap_or(0.0);
+    match &planned {
+        Some((t0, _)) if total > 0.0 => tr_args("{1} – {2} · 계획대로면 {3} 마침", &[&hm(*t0), &hm(t0 + total), &hm(t0 + total)]),
+        Some(_) => tr("순서마다 길이(분)를 넣으면 막대로 보입니다"),
+        None if s.items.is_empty() => tr("큐시트가 비어 있습니다"),
+        None => tr("큐시트에 시작 시각을 넣으면 예정 시각이 보입니다 (큐시트 관리 · 편집칸)"),
+    }
+}
+
 impl App {
+    /// 예배 시간표 몸통 (머리 띠는 아래 서랍이 그린다 — basket_ui::drawer)
     pub(crate) fn timeline(&mut self, ui: &mut egui::Ui, s: &Snap) {
         let p = pal();
-        let (start, live_idx) = {
-            let c = self.core.lock();
-            let st = c.cue.as_ref().map(|c| c.start_time.clone()).unwrap_or_default();
-            // 송출 중 순서가 지금 열린 큐시트의 것일 때만 순서 번호로 본다
-            let li = s.live.as_ref().filter(|l| l.deck.passage["cueId"].as_str() == Some(s.cue_id.as_str())).and_then(|l| l.deck.passage["cueIndex"].as_i64()).filter(|i| *i >= 0).map(|i| i as usize);
-            (st, li)
-        };
-        let next_idx = s.preview.as_ref().filter(|d| d.passage["cueId"].as_str() == Some(s.cue_id.as_str())).and_then(|d| d.passage["cueIndex"].as_i64()).filter(|i| *i >= 0).map(|i| i as usize).filter(|i| Some(*i) != live_idx).or_else(|| live_idx.map(|i| i + 1).filter(|i| *i < s.items.len()));
+        let (start, live_idx, next_idx, delay) = state(self, ui.ctx(), s);
         let planned = plan(&start, &s.items);
         let total: f64 = planned.as_ref().map(|(_, c)| c.iter().map(|x| x.len).sum()).unwrap_or(0.0);
         let now_min = (crate::probar_ui::local_ms().rem_euclid(86_400_000)) as f64 / 60_000.0;
-        // 늦음/빠름: 송출 중 순서의 예정 시작 ↔ 실제로 송출을 시작한 때
-        let delay = match (&planned, live_idx) {
-            (Some((_, clips)), Some(i)) if clips.get(i).is_some_and(|c| c.len > 0.0 || total > 0.0) => {
-                let at = ui.ctx().data(|d| d.get_temp::<(String, i64)>(Id::new("pro-live-start"))).map(|x| x.1).unwrap_or(0);
-                if at > 0 {
-                    let started = ((at + (crate::probar_ui::local_ms() - wp_core::util::now_ms())).rem_euclid(86_400_000)) as f64 / 60_000.0;
-                    let d = started - clips[i].start;
-                    (d.abs() < 180.0).then_some(d)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
-        // 높이: 창이 낮으면 머리만 (펼침 단추로 바꿈 — 이 실행 동안만 기억)
-        let small = ui.ctx().content_rect().height() < 760.0;
-        let open_id = Id::new("pro-tl-open");
-        let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(!small);
-        // ---- 머리 띠
-        let (hr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEAD_H), Sense::hover());
-        ui.painter().rect_filled(hr, 0.0, p.head);
-        ui.painter().hline(hr.x_range(), hr.bottom() - 0.5, Stroke::new(1.0, p.edge));
-        let mut x = hr.left() + theme::sp::PANE;
-        let g = ui.painter().layout_no_wrap(tr("예배 시간표"), theme::Type::BodyStrong.font(), p.text);
-        let gw = g.size().x;
-        ui.painter().galley(Pos2::new(x, hr.center().y - g.size().y / 2.0), g, p.text);
-        x += gw + 10.0;
-        let sub = match &planned {
-            Some((t0, _)) if total > 0.0 => tr_args("{1} – {2} · 계획대로면 {3} 마침", &[&hm(*t0), &hm(t0 + total), &hm(t0 + total)]),
-            Some(_) => tr("순서마다 길이(분)를 넣으면 막대로 보입니다"),
-            None if s.items.is_empty() => tr("큐시트가 비어 있습니다"),
-            None => tr("큐시트에 시작 시각을 넣으면 예정 시각이 보입니다 (큐시트 관리 · 편집칸)"),
-        };
-        bar_text(ui, ui.painter(), Pos2::new(x, hr.center().y), Align2::LEFT_CENTER, &sub, theme::Type::Small.font(), p.muted, (hr.right() - 200.0 - x).max(0.0));
-        // 오른쪽: 늦음 · 접기 단추
-        let fold_r = Rect::from_center_size(Pos2::new(hr.right() - 22.0, hr.center().y), Vec2::new(28.0, 22.0));
-        let fr = ui.interact(fold_r, Id::new("pro-tl-fold"), Sense::click()).on_hover_text(if open { tr("시간표 접기") } else { tr("시간표 펼치기") });
-        if fr.hovered() {
-            ui.painter().rect_filled(fold_r, theme::cr(theme::Rad::Sm), p.hover);
-        }
-        crate::icons::paint(ui, Rect::from_center_size(fold_r.center(), Vec2::splat(15.0)), if open { "chevron-down" } else { "chevron-up" }, p.text2);
-        crate::widgets::mark("pro-tl-fold", fold_r);
-        if fr.clicked() {
-            open = !open;
-            ui.data_mut(|d| d.insert_temp(open_id, open));
-        }
-        if let Some(d) = delay {
+        // 늦음 · 빠름: 눈금 줄 왼쪽 이름 칸에
+        let late = delay.map(|d| {
             let m = d.round() as i64;
-            let (t, c) = if m > 0 { (tr_args("지금 {1}분 늦음", &[&m]), p.warn) } else if m < 0 { (tr_args("지금 {1}분 빠름", &[&(-m)]), p.ok_text) } else { (tr("계획대로"), p.muted) };
-            ui.painter().text(Pos2::new(fold_r.left() - 10.0, hr.center().y), Align2::RIGHT_CENTER, t, theme::Type::SmallStrong.font(), c);
-        }
-        if !open {
-            return;
-        }
+            if m > 0 { (tr_args("지금 {1}분 늦음", &[&m]), p.warn) } else if m < 0 { (tr_args("지금 {1}분 빠름", &[&(-m)]), p.ok_text) } else { (tr("계획대로"), p.muted) }
+        });
         // ---- 몸통: 눈금 · 순서 줄 · 무대 줄
         let has_scenes = !s.scene_marks.is_empty();
         let body_h = RULER_H + LANE_H + LANE2_H + if has_scenes { LANE3_H } else { 0.0 };
@@ -215,6 +202,9 @@ impl App {
         }
         let ruler_lr = Rect::from_min_size(br.min, Vec2::new(LABEL_W, RULER_H));
         pt.rect_filled(ruler_lr, 0.0, mix(p.head, 60.0, p.panel));
+        if let Some((t, c)) = &late {
+            bar_text(ui, &pt, Pos2::new(ruler_lr.left() + theme::sp::PANE, ruler_lr.center().y), Align2::LEFT_CENTER, t, theme::Type::Micro.font(), *c, ruler_lr.width() - theme::sp::PANE);
+        }
         pt.hline(br.x_range(), br.top() + RULER_H - 0.5, Stroke::new(1.0, p.line));
         let Some((t0, clips)) = planned.filter(|_| total > 0.0) else {
             // 자료가 없으면 안내만 (막대를 지어내지 않는다)

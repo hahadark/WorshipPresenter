@@ -191,6 +191,8 @@ fn grab(app: &mut App, slides: bool) {
 pub fn slide_menu(core: &Shared, r: &egui::Response, d: &Deck, k: usize, is_live: bool, acts: &mut Vec<Act>) {
     r.context_menu(|ui| {
         ui.set_min_width(200.0);
+        crate::basket_ui::menu_items(ui, || crate::basket_ui::Src::Slide { live: is_live, k });
+        ui.separator();
         if is_live {
             if ui.button(wp_core::i18n::tr("여기로 (이 슬라이드 송출)")).clicked() {
                 acts.push(Act::LiveGoto(k));

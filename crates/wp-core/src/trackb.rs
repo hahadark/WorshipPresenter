@@ -32,6 +32,8 @@ pub struct TrackB {
     pub cams: crate::cameras::DeviceList,
     /// 화면 구성 '지금 한 번' (로드맵 4단계, 다음 순서로 넘어갈 때까지)
     pub scene_once: crate::scenectl::SceneOnce,
+    /// 바구니: 되돌리기 · 마지막으로 보낸 큐시트 순서
+    pub basket: crate::basket::State,
 }
 
 impl Core {

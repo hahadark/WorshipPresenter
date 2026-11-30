@@ -605,7 +605,8 @@
   "quickText": "Ctrl+T",
   "messages": "Ctrl+M",
   "printCue": "Ctrl+P",
-  "toggleViewers": "Ctrl+Shift+L"
+  "toggleViewers": "Ctrl+Shift+L",
+  "basketAdd": "Ctrl+Shift+B"
  },
  "globalShortcuts": false,
  "reservedKeys": "",

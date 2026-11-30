@@ -35,6 +35,7 @@ pub fn cue_row_menu(app: &mut App, r: &egui::Response, i: usize, it: &Value, n: 
             acts.push(Act::SendItem(i));
             ui.close();
         }
+        crate::basket_ui::menu_items(ui, || crate::basket_ui::Src::Cue(i));
         if ui.button(wp_core::i18n::tr("편집칸에서 고치기")).clicked() {
             app.show_item_editor(i);
             ui.close();

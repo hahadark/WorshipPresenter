@@ -879,6 +879,11 @@ fn slide_menu(resp: &Response, k: usize, sl: &Value, item: Option<(usize, &Value
             out = Some(MenuAct::Preview(all, k, true));
         }
         ui.separator();
+        crate::basket_ui::menu_items(ui, || match all {
+            Some(item) => crate::basket_ui::Src::ItemSlide { item, k },
+            None => crate::basket_ui::Src::Slide { live: false, k },
+        });
+        ui.separator();
         let ty = item.map(|x| x.1["type"].as_str().unwrap_or("")).unwrap_or("");
         let editable = item.is_some() && EDITABLE.contains(&ty);
         let chunk = matches!(ty, "song" | "text" | "title");
@@ -1413,7 +1418,8 @@ impl App {
                         st.scroll_sel = false;
                     }
                     let vref = format!("{} {}:{}", p["book"]["name"].as_str().unwrap_or(""), c, n);
-                    match crate::ctx_ui::verse_menu(&resp, &format!("{} · {}", p["title"].as_str().unwrap_or(""), tr_args("{1}절", &[&vn])), &vref, v["text"].as_str().unwrap_or("")) {
+                    crate::basket_ui::drag_source(ui, &resp, &vref, || crate::basket_ui::Src::Verse(vref.clone()));
+                    match crate::ctx_ui::verse_menu(&resp, &format!("{} · {}", p["title"].as_str().unwrap_or(""), tr_args("{1}절", &[&vn])), &vref, v["text"].as_str().unwrap_or(""), || crate::basket_ui::Src::Verse(vref.clone())) {
                         Some(crate::ctx_ui::VerseAct::Preview) => {
                             st.sel = Some(i);
                             activate(i, self, &mut st, acts);
@@ -1489,7 +1495,9 @@ impl App {
                         st.scroll_sel = false;
                     }
                     let vref = v["ref"].as_str().unwrap_or("");
-                    match crate::ctx_ui::verse_menu(&resp, vref, vref, v["text"].as_str().unwrap_or("")) {
+                    let bref = if vref.is_empty() { q.clone() } else { vref.to_string() };
+                    crate::basket_ui::drag_source(ui, &resp, &bref, || crate::basket_ui::Src::Verse(bref.clone()));
+                    match crate::ctx_ui::verse_menu(&resp, vref, vref, v["text"].as_str().unwrap_or(""), || crate::basket_ui::Src::Verse(bref.clone())) {
                         Some(crate::ctx_ui::VerseAct::Preview) => {
                             st.sel = Some(i);
                             acts.push(Act::PreviewRef(q.clone(), None));
@@ -1606,7 +1614,8 @@ impl App {
                     }
                     let idx = wp_core::slides::index_of_verse(&d.slides, ch, vn);
                     let vref = format!("{} {}:{}", d.passage["book"]["name"].as_str().unwrap_or(""), ch, vn);
-                    match crate::ctx_ui::verse_menu(&resp, &format!("{} · {}", d.passage["title"].as_str().unwrap_or(""), tr_args("{1}절", &[&label])), &vref, text) {
+                    crate::basket_ui::drag_source(ui, &resp, &vref, || crate::basket_ui::Src::Slide { live: false, k: idx });
+                    match crate::ctx_ui::verse_menu(&resp, &format!("{} · {}", d.passage["title"].as_str().unwrap_or(""), tr_args("{1}절", &[&label])), &vref, text, || crate::basket_ui::Src::Slide { live: false, k: idx }) {
                         Some(crate::ctx_ui::VerseAct::Preview) => {
                             st.sel = Some(i);
                             acts.push(Act::PreviewIndex(idx));
@@ -1655,7 +1664,9 @@ impl App {
                     cells.push((k, resp.rect));
                     #[cfg(test)]
                     widgets::HOVER_SEEN.with(|h| h.borrow_mut().insert(format!("srow-{k}"), resp.rect));
+                    // 목록 안에서 끌면 차례 바꾸기, 바구니로 끌면 담기
                     if resp.drag_started_by(egui::PointerButton::Primary) {
+                        egui::DragAndDrop::set_payload(ui.ctx(), crate::basket_ui::Payload { src: crate::basket_ui::Src::Slide { live: false, k }, label: l.clone() });
                         if let Some((i, _)) = item {
                             drag_begin(ui, st, s, i, k);
                         }

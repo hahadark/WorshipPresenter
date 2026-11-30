@@ -42,6 +42,8 @@ pub(crate) enum Nav {
     Chapters,
     /// 송출 기록 창 (control.js:1364)
     History,
+    /// 바구니 (Delete · F2 · Enter)
+    Basket,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -478,6 +480,8 @@ pub struct RowState {
     pub done: bool,
     /// 출력 기본과 다른 화면 구성을 쓰는 출력 (로드맵 3단계): 툴팁 글 (예: '방송 (OBS): 카메라 + 자막'). 비면 표시 없음
     pub scene: String,
+    /// 바구니 것이 나가는 동안 큐시트의 끊긴 자리 ('여기까지')
+    pub resume: bool,
 }
 
 /// 순서 줄 끝의 '화면 구성' 표시 (작은 격자 아이콘 + 툴팁). 그린 폭을 돌려준다
@@ -567,7 +571,7 @@ fn row_pro(ui: &mut egui::Ui, i: usize, it: &Value, st: &RowState) -> RowOut {
             pt.hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, p.next));
             pt.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, p.next));
         }
-        let band = if st.air { Some(if st.hidden { p.warn } else { p.live }) } else if st.pv { Some(p.next) } else { None };
+        let band = if st.air { Some(if st.hidden { p.warn } else { p.live }) } else if st.pv { Some(p.next) } else if st.resume { Some(p.muted) } else { None };
         if let Some(c) = band {
             pt.rect_filled(Rect::from_min_size(rect.min, Vec2::new(3.0, h)), 0.0, c);
         }
@@ -593,6 +597,14 @@ fn row_pro(ui: &mut egui::Ui, i: usize, it: &Value, st: &RowState) -> RowOut {
         }
         if !(hovered || st.selected) {
             right -= scene_mark(ui, resp.id.with("scene"), Pos2::new(right - 6.0, cy), 12.0, &st.scene, if strong { theme::strong_text() } else { p.muted });
+        }
+        if st.resume && !hovered {
+            let g = pt.layout_no_wrap(tr("여기까지"), theme::font(10.5, Weight::Regular), p.text2);
+            let chip = Rect::from_min_size(Pos2::new(right - g.size().x - 10.0, cy - 9.0), Vec2::new(g.size().x + 8.0, 18.0));
+            pt.rect_stroke(chip, theme::cr(theme::Rad::Sm), Stroke::new(1.0, p.line2), StrokeKind::Inside);
+            pt.galley(chip.center() - g.size() / 2.0, g, p.text2);
+            widgets::mark("cue-resume", chip);
+            right = chip.left() - 4.0;
         }
         if let Some((t, dur)) = &st.time {
             if !t.is_empty() {
@@ -687,7 +699,7 @@ pub fn row(ui: &mut egui::Ui, i: usize, it: &Value, st: &RowState) -> RowOut {
         let border = if st.selected { p.line2 } else { Color32::TRANSPARENT };
         pt.rect(rect, radius, bg, Stroke::new(1.0, border), StrokeKind::Inside);
         // 왼쪽 4px 띠: 미리보기 중이면 pv, 고른 줄이면 line2
-        let band = if st.pv { Some(p.pv) } else if st.selected { Some(p.line2) } else { None };
+        let band = if st.pv { Some(p.pv) } else if st.selected { Some(p.line2) } else if st.resume { Some(p.muted) } else { None };
         if let Some(c) = band {
             pt.with_clip_rect(Rect::from_min_max(rect.min, Pos2::new(rect.left() + 4.0, rect.bottom()))).rect_filled(rect, radius, c);
         }

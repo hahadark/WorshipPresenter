@@ -138,7 +138,9 @@ fn on_edge(c: &mut Core, edge: &str) {
     }
     // 큐시트 순서면 다음(이전) 순서로
     let ci = p["cueIndex"].as_i64().unwrap_or(-1);
-    if in_cue && ci >= 0 && s["cueAdvance"].as_bool().unwrap_or(true) {
+    // 바구니에서 보낸 것의 처음·끝: 큐시트의 끊긴 자리(F6 = 그 다음 순서, F5 = 그 순서)로 돌아간다
+    let resume = c.basket_resume_index(&p).is_some();
+    if ((in_cue && ci >= 0) || resume) && s["cueAdvance"].as_bool().unwrap_or(true) {
         if let Err(e) = crate::trigger::advance_live_cue(c, if edge == "end" { 1 } else { -1 }) {
             c.notify(e, "warn");
         }

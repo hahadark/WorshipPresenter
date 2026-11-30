@@ -188,7 +188,10 @@ impl App {
                                 if on { crate::ctx_ui::LibOp::new("bgoff", Some("monitor-off"), tr("송출 배경 끄기")).danger() } else { crate::ctx_ui::LibOp::new("bg", Some("layers"), tr("지금 송출 화면의 배경으로 바로 (슬라이드와 따로)")) },
                                 crate::ctx_ui::LibOp::new("send", Some("play"), tr(if video { "이 영상 바로 송출 (큐시트에 넣지 않고)" } else { "이 그림 바로 송출 (큐시트에 넣지 않고)" })),
                             ];
-                            if let Some(op) = crate::ctx_ui::lib_menu(&resp, &name, true, &mops) {
+                            // 바구니: 끌어 담기 · 오른쪽 클릭
+                            let bsrc = || crate::basket_ui::Src::Item(if video { crate::media_ui::media_item(f, false) } else { json!({ "type": "image", "title": name, "image": url }) });
+                            crate::basket_ui::drag_source(ui, &resp, &name, bsrc);
+                            if let Some(op) = crate::ctx_ui::lib_menu(&resp, &name, true, &mops, Some(&bsrc)) {
                                 act = Some((op, (*f).clone()));
                             }
                             ui.add(egui::Label::new(RichText::new(if on { format!("● {name}") } else { name.clone() }).small().color(if on { p.live_text } else { p.text2 })).truncate()).on_hover_text(f["path"].as_str().unwrap_or(""));

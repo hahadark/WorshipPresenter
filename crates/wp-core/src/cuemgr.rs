@@ -313,6 +313,7 @@ impl Core {
         }
         let n = Cue { id: short_id("c"), name, service_date: date, start_time: src.start_time.clone(), items: fresh(&src.items), memo: String::new(), pinned: false, template: false };
         self.store.save_cue(&n)?;
+        crate::basket::copy_cue_tiles(&self.store, id, &n.id);
         self.cues_changed();
         Ok(n)
     }
@@ -436,6 +437,7 @@ impl Core {
         let before = fmt_iso(crate::util::now_ms() - days * 86_400_000);
         let n = self.store.db.execute("DELETE FROM Cuesheets WHERE COALESCE(deleted_at,'') != '' AND deleted_at < ?", [&before]).unwrap_or(0);
         if n > 0 {
+            crate::basket::purge_orphans(&self.store);
             log::info!("휴지통: {days}일 지난 큐시트 {n}개를 비웠습니다");
             self.cues = self.store.list_cues();
         }
@@ -447,7 +449,7 @@ impl Core {
         let cues: Vec<Value> = ids
             .iter()
             .filter_map(|i| self.store.get_cue(i))
-            .map(|c| json!({ "name": c.name, "serviceDate": c.service_date, "startTime": c.start_time, "memo": c.memo, "items": c.items }))
+            .map(|c| cues::with_basket(&self.store, &c.id, json!({ "name": c.name, "serviceDate": c.service_date, "startTime": c.start_time, "memo": c.memo, "items": c.items })))
             .collect();
         if cues.is_empty() {
             bail!("내보낼 큐시트가 없습니다.");

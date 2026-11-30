@@ -195,7 +195,13 @@ impl App {
                 Some(l) => {
                     let ci = l.deck.passage["cueIndex"].as_i64().unwrap_or(-1);
                     let cid = l.deck.passage["cueId"].as_str().unwrap_or("").to_string();
-                    let it = c.cue.as_ref().filter(|q| q.id == cid && ci >= 0).and_then(|q| q.items.get(ci as usize).cloned());
+                    // 바구니 것은 담을 때의 음악 · stopMusic 을 따른다
+                    let basket = &l.deck.passage["basket"];
+                    let it = if basket.is_object() {
+                        Some(serde_json::json!({ "title": l.deck.passage["itemTitle"], "type": l.deck.passage["itemType"], "music": basket["music"], "musicVolume": basket["musicVolume"], "actions": basket["actions"] })).filter(|x| x["type"] != "audio")
+                    } else {
+                        c.cue.as_ref().filter(|q| q.id == cid && ci >= 0).and_then(|q| q.items.get(ci as usize).cloned())
+                    };
                     (Some((l.sent_at, cid, ci)), it)
                 }
                 None => (None, None),

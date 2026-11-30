@@ -397,10 +397,12 @@ pub fn on_send(c: &mut Core) {
     }
     // 큐시트 순서의 '송출할 때 자동으로' (item.actions)
     let ci = l.deck.passage["cueIndex"].as_i64().unwrap_or(-1);
-    if ci < 0 || std::mem::replace(&mut c.flow.last_actions, l.sent_at) == l.sent_at {
+    let basket = l.deck.passage["basket"].is_object();
+    if (ci < 0 && !basket) || std::mem::replace(&mut c.flow.last_actions, l.sent_at) == l.sent_at {
         return;
     }
-    let it = c.cue.as_ref().and_then(|q| q.items.get(ci as usize)).cloned();
+    // 바구니 칸(순서 통째)은 담을 때의 동작 그대로
+    let it = if basket { Some(l.deck.passage["basket"].clone()) } else { c.cue.as_ref().and_then(|q| q.items.get(ci as usize)).cloned() };
     if let Some(it) = it {
         if it["actions"].is_object() {
             run_item_actions(c, &it["actions"], 0);

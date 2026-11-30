@@ -37,10 +37,14 @@ pub fn restore(store: &BibleStore, id: &str) -> Result<()> {
 }
 /// 휴지통 비우기 (id 가 있으면 그것만)
 pub fn purge(store: &BibleStore, id: Option<&str>) -> Result<usize> {
-    Ok(match id {
+    let n = match id {
         Some(i) => store.db.execute("DELETE FROM Cuesheets WHERE id = ? AND deleted_at != ''", [i])?,
         None => store.db.execute("DELETE FROM Cuesheets WHERE deleted_at != ''", [])?,
-    })
+    };
+    if n > 0 {
+        crate::basket::purge_orphans(store);
+    }
+    Ok(n)
 }
 
 fn fresh_items(items: &[Value]) -> Vec<Value> {
@@ -68,13 +72,23 @@ pub fn duplicate(store: &BibleStore, id: &str, name: Option<&str>) -> Result<Cue
         template: false,
     };
     store.save_cue(&n)?;
+    crate::basket::copy_cue_tiles(store, id, &n.id);
     Ok(n)
 }
 
 /// 내보내기: { format, version, cues: [...] }
 pub fn export(store: &BibleStore, ids: &[String]) -> Value {
-    let cues: Vec<Value> = ids.iter().filter_map(|i| store.get_cue(i)).map(|c| serde_json::to_value(&c).unwrap_or(Value::Null)).collect();
+    let cues: Vec<Value> = ids.iter().filter_map(|i| store.get_cue(i)).map(|c| with_basket(store, &c.id, serde_json::to_value(&c).unwrap_or(Value::Null))).collect();
     json!({ "format": "worshipcue-cues", "version": 1, "exportedAt": iso_now(), "cues": cues })
+}
+
+/// 내보낼 큐시트에 그 큐시트의 바구니('이번 예배')를 붙인다
+pub fn with_basket(store: &BibleStore, id: &str, mut cue: Value) -> Value {
+    let tiles = crate::basket::cue_tiles(store, id);
+    if !tiles.is_empty() && cue.is_object() {
+        cue["basket"] = json!(tiles);
+    }
+    cue
 }
 
 /// 가져오기: 새 id 로 저장 → 가져온 수
@@ -102,6 +116,9 @@ pub fn import(store: &BibleStore, data: &Value) -> Result<usize> {
         let s = |k: &str, d: &str| c[k].as_str().unwrap_or(d).to_string();
         let cue = Cue { id: short_id("c"), name: s("name", "가져온 큐시트"), service_date: s("serviceDate", ""), start_time: s("startTime", ""), items: fresh_items(&items), memo: s("memo", ""), pinned: false, template: c["template"].as_bool().unwrap_or(false) };
         store.save_cue(&cue)?;
+        if let Some(b) = c["basket"].as_array() {
+            crate::basket::set_cue_tiles(store, &cue.id, &crate::basket::fresh_tiles(b))?;
+        }
         n += 1;
     }
     Ok(n)

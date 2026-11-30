@@ -271,7 +271,9 @@ impl App {
             let (row, edit, add) = song_row(ui, s["title"].as_str().unwrap_or(""), &first, sel.as_deref() == Some(id.as_str()));
             crate::widgets::mark(&format!("song-row-{}", s["title"].as_str().unwrap_or("")), row.rect);
             // ctxmenu.js libraryMenu: 큐시트에 넣기 (더블클릭) · 그 줄의 단추(고치기)
-            let menu = crate::ctx_ui::lib_menu(&row, s["title"].as_str().unwrap_or(""), true, &[crate::ctx_ui::LibOp::new("edit", Some("pencil"), tr("고치기"))]);
+            let bsrc = || crate::basket_ui::Src::Song(id.clone());
+            crate::basket_ui::drag_source(ui, &row, s["title"].as_str().unwrap_or(""), bsrc);
+            let menu = crate::ctx_ui::lib_menu(&row, s["title"].as_str().unwrap_or(""), true, &[crate::ctx_ui::LibOp::new("edit", Some("pencil"), tr("고치기"))], Some(&bsrc));
             if add || menu == Some("cue") {
                 let it = self.core.lock().song_item(&id);
                 if let Some(it) = it { self.add_to_cue(it); }
@@ -403,7 +405,9 @@ impl App {
                             crate::widgets::Click::Double => { sel = url.clone(); add = Some(f.clone()); }
                             crate::widgets::Click::None => {}
                         }
-                        match crate::ctx_ui::lib_menu(&row, &name, true, &[crate::ctx_ui::LibOp::new("play", Some("play"), wp_core::i18n::tr("바로 재생 (조작 PC)"))]) {
+                        let bsrc = || crate::basket_ui::Src::Item(crate::media_ui::media_item(f, true));
+                        crate::basket_ui::drag_source(ui, &row, &name, bsrc);
+                        match crate::ctx_ui::lib_menu(&row, &name, true, &[crate::ctx_ui::LibOp::new("play", Some("play"), wp_core::i18n::tr("바로 재생 (조작 PC)"))], Some(&bsrc)) {
                             Some("cue") => add = Some(f.clone()),
                             Some("play") => crate::music_ui::play_now(&url, &name),
                             _ => {}
@@ -470,7 +474,15 @@ impl App {
                         ui.horizontal(|ui| {
                             let mut on = o["on"].as_bool().unwrap_or(false);
                             if ui.checkbox(&mut on, o["name"].as_str().unwrap_or("")).changed() { let _ = self.core.lock().toggle_overlay(&id, Some(on)); }
-                            ui.label(RichText::new(ov_type_ko(o["type"].as_str().unwrap_or(""))).small().color(crate::theme::pal().muted));
+                            // 종류 이름: 바구니로 끌어 담기 · 오른쪽 클릭
+                            let kind = ui.add(egui::Label::new(RichText::new(ov_type_ko(o["type"].as_str().unwrap_or(""))).small().color(crate::theme::pal().muted)).sense(egui::Sense::click())).on_hover_text(wp_core::i18n::tr("끌거나 오른쪽 클릭해 바구니에 담기"));
+                            crate::widgets::mark(&format!("ovl-kind-{id}"), kind.rect);
+                            let bsrc = || crate::basket_ui::Src::Overlay(id.clone());
+                            crate::basket_ui::drag_source(ui, &kind, o["name"].as_str().unwrap_or(""), bsrc);
+                            kind.context_menu(|ui| {
+                                ui.set_min_width(220.0);
+                                crate::basket_ui::menu_items(ui, bsrc);
+                            });
                             for (out, lb) in [("main", "예배당"), ("overlay", "OBS")] {
                                 let mut has = o["outputs"].as_array().is_some_and(|a| a.iter().any(|x| x == out));
                                 if ui.checkbox(&mut has, lb).changed() {

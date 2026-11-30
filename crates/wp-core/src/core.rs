@@ -522,6 +522,11 @@ impl Core {
     /// 큐시트 순서 하나 → 슬라이드 (오류면 글)
     pub fn item_deck(&mut self, i: usize) -> Result<Deck, String> {
         let it = self.cue.as_ref().and_then(|c| c.items.get(i)).cloned().ok_or("순서를 찾을 수 없습니다.")?;
+        self.deck_of_item(it, i)
+    }
+
+    /// 순서 모양의 자료 → 슬라이드 (i = 큐시트에서의 번호. 바구니 칸은 부른 쪽이 번호를 지운다)
+    pub(crate) fn deck_of_item(&mut self, it: Value, i: usize) -> Result<Deck, String> {
         let opts = self.split_opts(Some(&it));
         let ty = it["type"].as_str().unwrap_or("");
         let (passage, p) = if ty == "bible" {
@@ -542,7 +547,8 @@ impl Core {
         } else {
             (None, None)
         };
-        let mut slides = if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
+        // 바구니에서 한 장만 담은 순서는 그 장 그대로 (내용을 고치면 고친 대로 — basket::frozen_slide)
+        let mut slides = if let Some(s) = crate::basket::frozen_slide(&it) { vec![s] } else if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
         crate::cuelink::apply_marks(&it, &mut slides); // 외부 큐 연동: 슬라이드 부분 표시 (V1 · C …)
         if slides.is_empty() && ty != "audio" { return Err(crate::i18n::tr("이 순서에 보일 슬라이드가 없습니다 (PPT 파일을 고르세요).").into()); } // [트랙 A]
         let mut meta = p.unwrap_or_else(|| {
@@ -708,7 +714,7 @@ impl Core {
         p.passage["cueIndex"] == json!(i) && p.passage["cueId"] == json!(cue_id)
     }
 
-    fn after_preview(&mut self) {
+    pub(crate) fn after_preview(&mut self) {
         self.pick.want = None; // 다른 것을 띄웠으면 '만들면 띄우기' 는 버린다
         self.pick.want_send = None;
         if !self.settings.get()["previewMode"].as_bool().unwrap_or(true) {
@@ -735,11 +741,13 @@ impl Core {
         if let Some(d) = self.pres.preview.clone() {
             if self.request_audio(&d) { return; }
         }
+        self.basket_stamp(); // 바구니 것이면 끊긴 자리를 적는다 (아래 '같은 것' 비교보다 먼저)
         // [트랙 B] '미리보기 거쳐 송출' 을 끈 채 두 번 눌러 송출하면 고르기(=송출)와 송출이 겹친다 → 방금(1.5초 안) 같은 것을 보냈으면 다시 보내지 않음
         if let (Some(p), Some(l)) = (&self.pres.preview, &self.pres.live) {
             if l.visible && l.deck.index == p.index && l.deck.slides.len() == p.slides.len() && l.deck.passage == p.passage && crate::util::now_ms() - l.sent_at < 1500 {
                 // 다시 보내지는 않아도 예배당 화면이 꺼져 있으면 켠다 (방금 Esc 로 끈 뒤 두 번 눌러 송출한 경우)
                 crate::trackd::on_send(self);
+                self.basket_after_send();
                 self.emit(Ev::Ui);
                 return;
             }
@@ -749,6 +757,7 @@ impl Core {
         if self.pres.send_live(None) {
             self.add_history();
             crate::trackd::on_send(self); // [트랙 D] 예배당 창 자동 켜기 · 순서 자동 동작
+            self.basket_after_send(); // 끊긴 자리 기억 · 바구니 뒤 '다음'
             self.emit(Ev::Live);
         }
         self.emit(Ev::Ui);
@@ -772,6 +781,7 @@ impl Core {
             self.scene_once_after_send(); // 다른 순서로 넘어가면 '지금 한 번' 구성은 끝
             self.add_history();
             crate::trackd::on_send(self); // [트랙 D] 예배당 창 자동 켜기 · 순서 자동 동작
+            self.basket_after_send();
             self.emit(Ev::Live);
         }
         self.emit(Ev::Ui);

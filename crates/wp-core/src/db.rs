@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS Commentaries (id TEXT PRIMARY KEY, name TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS CommentaryEntries (id INTEGER PRIMARY KEY, commentary_id TEXT NOT NULL, book_id INTEGER NOT NULL, s INTEGER NOT NULL, e INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT, text TEXT NOT NULL, seq INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_cm ON CommentaryEntries(commentary_id, book_id, s, e);
 CREATE TABLE IF NOT EXISTS Cuesheets (id TEXT PRIMARY KEY, name TEXT NOT NULL, service_date TEXT, items TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS CueBaskets (cue_id TEXT PRIMARY KEY, items TEXT NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS BibleVersesFts USING fts5(search_compact, content='BibleVerses', content_rowid='rowid', tokenize='trigram');
 "#;
 

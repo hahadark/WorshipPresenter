@@ -83,6 +83,7 @@ pub struct App {
     test: Option<(Instant, Option<String>, bool, Option<String>, u8)>,
     pub(crate) workspace: crate::workspace_ui::WorkspaceUi,
     pub(crate) tc: crate::track_c::TrackC, // [트랙 C]
+    pub(crate) basket: crate::basket_ui::BasketUi, // 바구니
     /// 바로 송출에서 저절로 '송출 중만' 일 때 이번만 둘 다 보기로 바꿈 (미리보기 모드로 돌아오면 지움, 저장 안 함)
     pub(crate) viewer_direct_both: bool,
 }
@@ -225,7 +226,7 @@ impl App {
         sync_preview_pane(&mut workspace.state, core.lock().settings.get()["previewMode"].as_bool().unwrap_or(true));
         // 편집칸 열림은 기억한다 (설정 rsEditorOpen, 없으면 열림 — 예전과 같음)
         let editor_on = core.lock().settings.get()["rsEditorOpen"].as_bool().unwrap_or(true);
-        Self { editor_on, editor_force: None, editor_reveal: false, views: MonitorViews::default(), workspace, core, web_dir, data_dir, search: String::new(), result: Value::Null, versions, sel: None, edit: None, out, monitor, last_flush: Instant::now(), focus_search: true, test: test_args(), tb: Default::default() /* [트랙 B] */, tc: Default::default() /* [트랙 C] */, viewer_direct_both: false }
+        Self { editor_on, editor_force: None, editor_reveal: false, views: MonitorViews::default(), workspace, core, web_dir, data_dir, search: String::new(), result: Value::Null, versions, sel: None, edit: None, out, monitor, last_flush: Instant::now(), focus_search: true, test: test_args(), tb: Default::default() /* [트랙 B] */, tc: Default::default() /* [트랙 C] */, viewer_direct_both: false, basket: Default::default() }
     }
 
     pub(crate) fn snap(&self) -> Snap {
@@ -574,6 +575,9 @@ impl App {
                             c.undo_items(false);
                             self.edit = None;
                         }
+                        "undo-basket" => {
+                            c.basket_undo();
+                        }
                         "output-on" => {
                             drop(c);
                             if !self.out.running() {
@@ -626,6 +630,8 @@ impl App {
         // [트랙 C] 설정 → 단축키에서 바꾼 키를 쓴다 (없으면 기본값)
         let st = self.core.lock().settings.get()["shortcuts"].clone();
         let st = serde_json::json!({ "shortcuts": st });
+        // 바구니: Ctrl+Shift+B · Ctrl+Shift+1~9 · (바구니에 키보드가 있을 때) Delete·F2 — Ctrl+B·Ctrl+숫자·F2 보다 먼저
+        self.basket_keys(ctx, &st);
         // 여러 장 고르기 키 (Esc·Delete·Ctrl+A·Ctrl+E) — 전역 Esc(보조 화면 끄기)보다 먼저
         if !typing { self.msel_keys(ctx, acts); }
         let mut on = |id: &str, def: &str| (!typing || crate::keys::safe_while_typing(&st, id, def)) && crate::keys::pressed(ctx, &st, id, def);
@@ -701,6 +707,8 @@ impl App {
         ui.add_space(4.0);
         let live_idx = s.live.as_ref().filter(|l| l.deck.passage["cueId"] == json!(s.cue_id)).and_then(|l| l.deck.passage["cueIndex"].as_i64());
         let live_hidden = s.live.as_ref().is_some_and(|l| !l.visible);
+        // 바구니 것이 나가는 중: 큐시트의 끊긴 자리 ('여기까지')
+        let resume_idx = s.live.as_ref().and_then(|l| self.core.lock().basket_resume_index(&l.deck.passage));
         let pv_idx = s.preview.as_ref().filter(|p| p.passage["cueId"] == json!(s.cue_id)).and_then(|p| p.passage["cueIndex"].as_i64());
         // (나) 전문가용 표는 시각·분 칸이 늘 있다 (예전 테마는 설정 '예정 시각 보기' 일 때만)
         let pro = crate::theme::pal().bevel;
@@ -722,7 +730,8 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, it) in s.items.iter().enumerate() {
                     let st = crate::cue_ui::RowState {
-                        selected: self.sel == Some(i),
+                        resume: resume_idx == Some(i),
+                        selected: self.sel == Some(i) || self.basket_just_inserted(ui.ctx(), it["id"].as_str().unwrap_or("")),
                         pv: pv_idx == Some(i as i64),
                         air: live_idx == Some(i as i64),
                         hidden: live_hidden,
@@ -734,6 +743,7 @@ impl App {
                     if !pro { ui.add_space(2.0); } // .cue-item { margin-bottom: 2px }
                     let r = out.resp;
                     crate::widgets::mark(&format!("cue-row-{i}"), r.rect);
+                    self.basket_cue_row_drop(ui, &r, i, &s.items); // 바구니 칸 끼우기
                     crate::dnd::zone(crate::dnd::Zone::CueRow(i), r.rect);
                     if key_scroll && self.sel == Some(i) { r.scroll_to_me(None); }
                     self.cue_row_dnd(ui, &r, i); // [트랙 B] 끌어서 옮기기
@@ -761,6 +771,8 @@ impl App {
                         }
                     }
                 }
+                let rest = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), ui.cursor().top()), ui.clip_rect().max);
+                self.basket_cue_end_drop(ui, rest, s.items.len());
                 if s.items.is_empty() {
                     // 빈 큐시트: 첫 걸음 세 가지 (순서 넣기 · 가사 붙여 넣기 · 다른 큐시트 열기)
                     let tr = wp_core::i18n::tr;
@@ -809,7 +821,8 @@ impl App {
 
     /// 송출 중인 순서를 고르면 편집칸을 접어 둔다 (진행 중에는 본문 · 슬라이드 줄이 먼저). 일부러 연 순서는 예외
     pub(crate) fn editor_hold(&self, s: &Snap, i: usize) -> bool {
-        let live = s.live.as_ref().is_some_and(|l| l.deck.passage["cueIndex"].as_i64() == Some(i as i64) && l.deck.passage["cueId"].as_str().is_none_or(|c| c == s.cue_id));
+        // 바구니 것이 나가는 동안 끊긴 자리의 순서도 송출 중처럼 (편집칸이 갑자기 펼쳐지지 않게)
+        let live = s.live.as_ref().is_some_and(|l| l.deck.passage["cueIndex"].as_i64() == Some(i as i64) && l.deck.passage["cueId"].as_str().is_none_or(|c| c == s.cue_id) || self.core.lock().basket_resume_index(&l.deck.passage) == Some(i));
         live && self.editor_force.as_deref() != s.items.get(i).and_then(|it| it["id"].as_str())
     }
 
@@ -1404,6 +1417,7 @@ impl App {
                                 widgets::Click::Double => { acts.push(Act::PreviewIndex(k)); acts.push(Act::SendPreview) }
                                 widgets::Click::None => {}
                             }
+                            crate::basket_ui::drag_source(ui, &r, &label, || crate::basket_ui::Src::Slide { live: is_live, k });
                             crate::parity2_ui::slide_menu(&self.core, &r, d, k, is_live, acts); // [트랙 A] 썸네일 오른쪽 클릭
                         }
                     };
@@ -1598,6 +1612,10 @@ impl App {
 fn deck_info(d: &Deck, is_live: bool) -> String {
     let slide = d.slides.get(d.index);
     let sref = slide.and_then(|x| x["ref"].as_str()).unwrap_or("");
+    if is_live && d.passage["basket"].is_object() {
+        let t = d.passage["itemTitle"].as_str().unwrap_or(sref);
+        return format!("{} · {t}", wp_core::i18n::tr("바구니"));
+    }
     let head = if is_live {
         let in_cue = d.passage["cueIndex"].as_i64().is_some_and(|i| i >= 0);
         let kind = slide.and_then(|x| x["kind"].as_str()).unwrap_or("");
@@ -1974,6 +1992,7 @@ impl eframe::App for App {
         static SIDE: once_cell::sync::Lazy<usize> = once_cell::sync::Lazy::new(|| std::env::var("WP_MAX_TEX").ok().and_then(|v| v.parse().ok()).unwrap_or(4096usize).clamp(1024, 16384));
         raw.max_texture_side = Some(raw.max_texture_side.unwrap_or(*SIDE).min(*SIDE));
         crate::system_ui::inject(ctx, raw); // [트랙 B] 점검용 --draw-test (켜지 않으면 아무것도 안 함)
+        crate::basket_ui::inject_test_input(ctx, raw); // 점검용 --input (켜지 않으면 아무것도 안 함)
         // 점검용 --hover X,Y : 그 자리에 마우스가 있는 것처럼 (마우스 올림 단추 스크린샷용, 매 프레임)
         static HOVER: once_cell::sync::Lazy<Option<egui::Pos2>> = once_cell::sync::Lazy::new(|| {
             let a: Vec<String> = std::env::args().collect();
@@ -2129,6 +2148,7 @@ impl App {
         crate::parity2_ui::show(self, &ctx, &mut acts); // [트랙 A] 성경 책 목록 · 종류 골라 붙여 넣기
         crate::trackd_ui::frame(self, &ctx); // [트랙 D] 주보 · 출력 설정 · OBS 창, 예배당 창 자동 켜기
         if crate::tools_ui::take_off_request() { self.out.close(); } // [트랙 D] 리모컨 '끄기' → 예배당 창도
+        { let s = self.snap(); crate::basket_ui::finish(self, &ctx, &s, &mut acts); } // 바구니: 담기 요청 · 떼어 띄운 서랍 · 이름 창 · 손 옆 이름표
 
         if !acts.is_empty() {
             self.apply(acts);
@@ -2191,6 +2211,9 @@ mod dbl_tests;
 #[path = "direct_step_tests.rs"]
 mod direct_step_tests;
 #[cfg(test)]
+#[path = "basket_ui_tests.rs"]
+mod basket_ui_tests;
+#[cfg(test)]
 #[path = "viewers_tests.rs"]
 mod viewers_tests;
 #[cfg(test)]
@@ -2217,7 +2240,7 @@ impl App {
     pub(crate) fn for_test(core: Shared, dir: std::path::PathBuf) -> Self {
         crate::uistate::new_scope();
         let workspace = crate::workspace_ui::WorkspaceUi::new(core.lock().settings.get());
-        Self { editor_on: true, editor_force: None, editor_reveal: false, views: MonitorViews::default(), workspace, core, web_dir: dir.clone(), data_dir: dir, search: String::new(), result: Value::Null, versions: vec![], sel: None, edit: None, out: crate::outwin::OutWin::for_test(), monitor: 0, last_flush: Instant::now(), focus_search: false, test: None, tb: Default::default(), tc: Default::default(), viewer_direct_both: false }
+        Self { editor_on: true, editor_force: None, editor_reveal: false, views: MonitorViews::default(), workspace, core, web_dir: dir.clone(), data_dir: dir, search: String::new(), result: Value::Null, versions: vec![], sel: None, edit: None, out: crate::outwin::OutWin::for_test(), monitor: 0, last_flush: Instant::now(), focus_search: false, test: None, tb: Default::default(), tc: Default::default(), viewer_direct_both: false, basket: Default::default() }
     }
 }
 /// 머리 줄 · 아래 송출 줄 · 상태 · 알림 (Snap 의 private 필드를 읽도록 자식 모듈)

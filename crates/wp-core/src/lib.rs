@@ -96,6 +96,7 @@ pub mod i18n; // [트랙 D]
 pub mod actions; // 순서의 '⚡ 송출할 때 자동으로' 정규화·요약·매크로 저장
 
 pub mod workspace;
+pub mod basket; // 바구니 (주 화면 아래에 담아 두고 송출·끼우기)
 pub mod pick; // 라이브러리에서 고른 것 넣기 (중복·연타 막기) · 바로 송출
 
 #[cfg(test)]

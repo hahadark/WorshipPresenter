@@ -73,9 +73,15 @@ pub fn send_cue_item(core: &mut Core, index: i64) -> Result<Value, String> {
 
 /// LIVE와 열린 큐가 다르면 이동을 거부한다. 앞으로 음악 재생, 뒤로 음악 건너뛰기.
 pub fn advance_live_cue(core: &mut Core, dir: i64) -> Result<Value, String> {
-    let p = core.pres.live.as_ref().map(|l| &l.deck.passage).ok_or("송출 중인 큐시트 순서가 없습니다.")?;
-    let id = p["cueId"].as_str().filter(|id| !id.is_empty()).ok_or("송출 중인 큐시트 순서가 없습니다.")?;
-    let ci = p["cueIndex"].as_i64().filter(|i| *i >= 0).ok_or("송출 중인 큐시트 순서가 없습니다.")?;
+    let p = core.pres.live.as_ref().map(|l| l.deck.passage.clone()).ok_or("송출 중인 큐시트 순서가 없습니다.")?;
+    // 바구니에서 보낸 것이 나가는 중이면 끊긴 자리에서 이어 간다 (다음 = 그 다음 순서, 이전 = 그 순서)
+    let (id, ci) = match core.basket_resume_index(&p) {
+        Some(i) => (core.cue.as_ref().map(|c| c.id.clone()).unwrap_or_default(), if dir > 0 { i as i64 } else { i as i64 + 1 }),
+        None => (
+            p["cueId"].as_str().filter(|id| !id.is_empty()).ok_or("송출 중인 큐시트 순서가 없습니다.")?.to_string(),
+            p["cueIndex"].as_i64().filter(|i| *i >= 0).ok_or("송출 중인 큐시트 순서가 없습니다.")?,
+        ),
+    };
     let cue = core.cue.as_ref().filter(|c| c.id == id).ok_or("송출 중인 큐시트를 먼저 여세요.")?;
     let n = cue.items.len() as i64;
     let mut next = ci + dir;

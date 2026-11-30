@@ -261,7 +261,15 @@ fn search_inner(app: &mut App, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
             if k == sel && key_move != 0 { row.scroll_to_me(None); }
             let click = crate::widgets::click2(ui, ("lib-hymn", src.as_str(), k, h["file"].as_str().unwrap_or(""), h["number"].as_i64()), &row);
             if click == crate::widgets::Click::Single { sel = k; }
-            let menu = crate::ctx_ui::lib_menu(&row, h["title"].as_str().or(h["label"].as_str()).unwrap_or(""), true, &[]);
+            // 바구니: 끌어 담기 · 오른쪽 클릭
+            let name = h["title"].as_str().or(h["label"].as_str()).unwrap_or("");
+            let bsrc = || if src == "ppt" {
+                crate::basket_ui::Src::Item(json!({ "type": "hymn", "title": hymns::item_title(h["number"].as_i64(), h["title"].as_str().unwrap_or("")), "file": h["file"], "number": h["number"], "background": "default", "obsLyrics": "" }))
+            } else {
+                crate::basket_ui::Src::Hymnal(h["book"].as_str().unwrap_or("").to_string(), h["number"].as_i64().unwrap_or(0))
+            };
+            crate::basket_ui::drag_source(ui, &row, name, bsrc);
+            let menu = crate::ctx_ui::lib_menu(&row, name, true, &[], Some(&bsrc));
             if plus.clicked() || menu == Some("cue") || click == crate::widgets::Click::Double || (key_enter && k == sel) {
                 sel = k;
                 if src == "ppt" {

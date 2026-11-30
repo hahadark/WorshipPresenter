@@ -173,6 +173,8 @@ impl Core {
             })?;
             rows.filter_map(|x| x.ok()).collect()
         };
+        // 큐시트의 바구니('이번 예배'): 덧붙인 칸 (옛 판은 모르는 칸이라 넘긴다)
+        let cues: Vec<Value> = cues.into_iter().map(|c: Value| { let id = c["id"].as_str().unwrap_or("").to_string(); crate::cues::with_basket(&self.store, &id, c) }).collect();
         let at = iso_now();
         let data = json!({ "v": 1, "app": "WorshipCue", "at": at, "host": hostname(), "songs": songs, "cues": cues, "overlays": self.settings.get()["overlays"].as_array().cloned().unwrap_or_default() });
         let tmp = f.with_extension("json.tmp");
@@ -240,6 +242,10 @@ impl Core {
                     "INSERT OR REPLACE INTO Cuesheets (id, name, service_date, start_time, items, updated_at, memo, pinned, template, deleted_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     params![id, cut(&s(c, "name"), 200), s(c, "service_date"), s(c, "start_time"), items, s(c, "updated_at"), s(c, "memo"), flag("pinned"), flag("template"), s(c, "deleted_at"), s(c, "created_at")],
                 )?;
+                // 바구니 칸이 있는 파일이면 그것으로 (없으면 — 옛 판이 쓴 파일 · 빈 바구니 — 이 PC 것을 둔다)
+                if let Some(b) = c["basket"].as_array() {
+                    tx.execute("INSERT OR REPLACE INTO CueBaskets (cue_id, items) VALUES (?, ?)", params![id, serde_json::to_string(b)?])?;
+                }
                 gc += 1;
             }
             tx.commit()?;

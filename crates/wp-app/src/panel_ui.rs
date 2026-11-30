@@ -360,6 +360,13 @@ impl App {
                 // library.js:381 카메라 칸을 두 번 누르면 송출 배경으로 바로 (같은 것을 다시 두 번 누르면 끄기)
                 let head = ui.add(egui::Label::new(if on { format!("{name} · ● {}", tr("LIVE 배경")) } else { name }).sense(egui::Sense::click())).on_hover_text(tr("두 번 누르면 송출 화면의 배경으로 바로 나갑니다 (다시 두 번 누르면 끄기)"));
                 crate::widgets::mark(&format!("cam-{}", if id.is_empty() { "default" } else { id.as_str() }), head.rect);
+                // 바구니: 끌어 담기 · 오른쪽 클릭
+                let bsrc = || crate::basket_ui::Src::Item(json!({ "type": "camera", "title": label, "deviceId": id, "label": label, "fit": "cover" }));
+                crate::basket_ui::drag_source(ui, &head, &label, bsrc);
+                head.context_menu(|ui| {
+                    ui.set_min_width(220.0);
+                    crate::basket_ui::menu_items(ui, bsrc);
+                });
                 if crate::widgets::click2(ui, ("lib-cam", id.as_str()), &head) == crate::widgets::Click::Double {
                     self.core.lock().set_background_media(if on { None } else { Some(json!({"type":"camera", "deviceId":id,"label":label})) });
                 }

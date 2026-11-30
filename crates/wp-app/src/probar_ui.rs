@@ -37,6 +37,8 @@ pub(crate) struct LcdInfo {
     pub live: Option<(String, String, i64)>,
     /// 다음: (예정 시각, 번호·제목)
     pub next: Option<(String, String)>,
+    /// 바구니에서 보낸 것이 나가는 중 (큐시트 밖) — '송출 중 · 바구니'
+    pub basket: bool,
     /// 바로 송출 방식 (누르면 바로 나감) — 표시창 '송출 중' 이름표 옆에 글자로
     pub direct: bool,
     /// 회중 화면에 지금 무엇이 숨겨져 있는지: None · Some("글자 숨김") · Some("화면 비움")
@@ -90,7 +92,8 @@ pub(crate) fn lcd_info(ctx: &egui::Context, s: &Snap, planned: &[String]) -> Lcd
         (true, false) => Some(tr("글자 숨김")),
         _ => None,
     };
-    LcdInfo { live, next, direct: false, hidden }
+    let basket = s.live.as_ref().is_some_and(|l| l.deck.passage["basket"].is_object());
+    LcdInfo { live, next, basket, direct: false, hidden }
 }
 
 /// 막대 위 도드라진 단추 (.tpb) — 아이콘(+글)
@@ -213,7 +216,8 @@ fn paint_lcd(ui: &mut Ui, rect: Rect, info: &LcdInfo, clock: Option<&str>) -> Op
     {
         let r = Rect::from_min_max(Pos2::new(x + pad, rect.top()), Pos2::new(x + live_w - pad, rect.bottom()));
         let on = info.live.is_some();
-        let lr = pt.text(Pos2::new(r.left(), label_y), Align2::LEFT_TOP, tr("송출 중"), Type::Micro.font(), if on { p.live_text } else { ll });
+        let label = if info.basket { format!("{} · {}", tr("송출 중"), tr("바구니")) } else { tr("송출 중") };
+        let lr = pt.text(Pos2::new(r.left(), label_y), Align2::LEFT_TOP, label, Type::Micro.font(), if on { p.live_text } else { ll });
         let mut lx = lr.right() + theme::sp::X6;
         if let Some((_, _, sec)) = &info.live {
             let t = widgets::tnum(ui, Pos2::new(lx, label_y), Align2::LEFT_TOP, &format!("{:02}:{:02}", sec / 60, sec % 60), Type::Micro.font(), p.live_text);
@@ -411,7 +415,7 @@ impl App {
             }
             let r2 = r1.translate(Vec2::new(32.0, 0.0));
             let tl_on = self.pro_timeline_visible();
-            if icb(ui, r2, Id::new("pro-timeline"), "panel-bottom", tl_on, &tr("아래 예배 시간표 보이기·숨기기")).clicked() {
+            if icb(ui, r2, Id::new("pro-timeline"), "panel-bottom", tl_on, &tr("아래 바구니 · 예배 시간표 보이기·숨기기")).clicked() {
                 self.pro_toggle_timeline();
             }
         }

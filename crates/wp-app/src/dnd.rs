@@ -24,6 +24,8 @@ pub enum Zone {
     Slideshow,
     /// 큐시트의 i 번째 순서 (그 순서 다음에 넣기)
     CueRow(usize),
+    /// 바구니의 묶음 (파일 → 칸)
+    Basket(String),
 }
 
 thread_local! {
@@ -99,6 +101,7 @@ fn hint_for(zs: &[Zone]) -> &'static str {
             Zone::Hymns => return df::hint("hymns"),
             Zone::Lib(_) => return df::hint("lib"),
             Zone::CueBg => return df::hint("bg"),
+            Zone::Basket(_) => return "바구니에 담기",
             _ => {}
         }
     }
@@ -183,6 +186,12 @@ pub fn handle(app: &mut App, paths: Vec<PathBuf>, pos: Option<Pos2>, editor: boo
                 p.se_images.push((df::url_of(m), at));
             }
         });
+        return;
+    }
+    // 바구니: 그림·영상·음악·PPT·txt 를 칸으로
+    if let Some(scope) = zs.iter().find_map(|z| if let Zone::Basket(s) = z { Some(s.clone()) } else { None }) {
+        let fs: Vec<PathBuf> = list.iter().filter(|d| d.kind != Kind::Missing).map(|d| d.path.clone()).collect();
+        app.basket_add_files(&scope, &fs, None);
         return;
     }
     // 찬양 라이브러리: 찬양 파일·폴더 가져오기

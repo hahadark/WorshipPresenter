@@ -128,12 +128,9 @@ impl App {
         let full = ui.available_rect_before_wrap();
         let w = full.width();
         LAST_W.store(ui.ctx().content_rect().width() as u32, std::sync::atomic::Ordering::Relaxed);
-        // ---- 아래: 예배 시간표 (보기 전용)
+        // ---- 아래 서랍: [바구니 | 예배 시간표] (basket_ui.rs)
         if self.pro_timeline_visible() {
-            egui::Panel::bottom("pro-timeline").resizable(false).frame(egui::Frame::new().fill(p.panel).inner_margin(Margin::ZERO)).show(ui, |ui| {
-                ui.painter().hline(ui.max_rect().x_range(), ui.max_rect().top() - 0.5, Stroke::new(1.0, p.edge));
-                self.timeline(ui, s);
-            });
+            self.drawer(ui, s, acts);
         }
         // ---- 왼쪽: 큐시트 판
         if self.pro_side_visible() {

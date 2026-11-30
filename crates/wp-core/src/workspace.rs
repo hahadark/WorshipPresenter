@@ -12,9 +12,11 @@ pub enum Pane {
     Media,
     Preview,
     Live,
+    /// 바구니 (2026-11-30, 배치 v3 부터)
+    Basket,
 }
 impl Pane {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Cue,
         Self::Main,
         Self::Quick,
@@ -23,6 +25,7 @@ impl Pane {
         Self::Media,
         Self::Preview,
         Self::Live,
+        Self::Basket,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -34,6 +37,7 @@ impl Pane {
             Self::Media => "미디어",
             Self::Preview => "미리보기",
             Self::Live => "LIVE",
+            Self::Basket => "바구니",
         }
     }
 }
@@ -232,6 +236,21 @@ pub struct Saved {
     #[serde(default)]
     pub floating: Vec<Floating>,
 }
+/// 지금 배치 판. 2 → 3: 바구니 패널이 생김 (옛 배치에는 기본 자리에 넣는다)
+pub const VERSION: u8 = 3;
+
+/// 옛 배치(v1·v2)에 바구니가 없으면 기본 자리(맨 아래 가로 띠)에 넣는다. 있는 칸은 그대로
+fn add_basket(layout: &mut Option<Node>, floating: &[Floating]) {
+    if layout.as_ref().is_some_and(|n| n.contains(Pane::Basket)) || floating.iter().any(|f| f.contains(Pane::Basket)) {
+        return;
+    }
+    if let Some(n) = layout.take() {
+        *layout = Some(Node::split(false, BASKET_RATIO, n, Node::Pane(Pane::Basket)));
+    }
+}
+/// 위 : 바구니 높이 비율
+const BASKET_RATIO: f32 = 0.8;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Workspace {
     pub version: u8,
@@ -245,7 +264,7 @@ pub struct Workspace {
 impl Default for Workspace {
     fn default() -> Self {
         Self {
-            version: 2,
+            version: VERSION,
             active: "b-default".into(),
             locked: false,
             layout: Self::builtin("b-default"),
@@ -262,6 +281,11 @@ impl Workspace {
         ("b-simple", "간단 (큐시트 + LIVE)"),
     ];
     fn builtin(id: &str) -> Option<Node> {
+        let mut n = Self::builtin_main(id);
+        add_basket(&mut n, &[]);
+        n
+    }
+    fn builtin_main(id: &str) -> Option<Node> {
         use Pane::*;
         Some(if id == "b-simple" {
             Node::split(true, 0.3, Node::Pane(Cue), Node::tabs(vec![Live, Main]))
@@ -314,7 +338,7 @@ impl Workspace {
         let mut w = serde_json::from_value::<Self>(settings["rsWorkspace"].clone())
             .ok()
             .filter(|w| {
-                (w.version == 1 || w.version == 2)
+                (1..=VERSION).contains(&w.version)
                     && w.saved.len() <= 30
                     && Self::valid_layout(&w.layout, &w.floating)
                     && w.saved.iter().all(|s| {
@@ -325,7 +349,13 @@ impl Workspace {
                     })
             })
             .unwrap_or_default();
-        w.version = 2;
+        if w.version < VERSION {
+            add_basket(&mut w.layout, &w.floating);
+            for s in &mut w.saved {
+                add_basket(&mut s.layout, &s.floating);
+            }
+        }
+        w.version = VERSION;
         if !Self::BUILTINS.iter().any(|(id, _)| *id == w.active)
             && !w.saved.iter().any(|s| s.id == w.active)
         {
@@ -510,8 +540,45 @@ mod tests {
     fn workspace_migrate_v1() {
         let s = serde_json::json!({"rsWorkspace":{"version":1,"active":"b-default","locked":false,"layout":{"Pane":"Bible"},"saved":[]}});
         let w = Workspace::load(&s);
-        assert_eq!(w.version, 2);
+        assert_eq!(w.version, VERSION);
         assert!(w.visible(Pane::Main));
+        assert!(w.visible(Pane::Basket));
+    }
+
+    /// 바구니가 없던 배치(2.3.0 까지 저장한 v2)를 열면: 있던 칸 · 탭 · 떠 있는 묶음 · 저장한 배치는 그대로, 바구니만 맨 아래에
+    #[test]
+    fn workspace_old_layout_gets_basket_at_default_place() {
+        let old_layout = serde_json::json!({"Split":{"horizontal":true,"ratio":0.3,"a":{"Pane":"Cue"},"b":{"Tabs":{"panes":["Live","Main"],"active":"Main","collapsed":false}}}});
+        let s = serde_json::json!({"rsWorkspace":{"version":2,"active":"w1","locked":true,"layout":old_layout,
+            "saved":[{"id":"w1","name":"예배","layout":old_layout,"floating":[{"pane":"Quick","position":[10.0,20.0],"size":[400.0,300.0]}]}],
+            "floating":[{"pane":"Quick","position":[10.0,20.0],"size":[400.0,300.0]}]}});
+        let w = Workspace::load(&s);
+        assert_eq!(w.version, VERSION);
+        assert!(w.locked);
+        assert_eq!(w.active, "w1");
+        assert_eq!(w.floating.len(), 1);
+        let check = |n: &Option<Node>| {
+            let Some(Node::Split { horizontal: false, a, b, .. }) = n else { panic!("맨 아래 가로 띠가 아님: {n:?}") };
+            assert_eq!(**b, Node::Pane(Pane::Basket));
+            assert_eq!(**a, serde_json::from_value::<Node>(old_layout.clone()).unwrap(), "있던 배치는 그대로");
+        };
+        check(&w.layout);
+        check(&w.saved[0].layout);
+        assert!(Workspace::valid_layout(&w.layout, &w.floating));
+        // 한 번 넣은 뒤에는 사용자가 치운 것을 다시 넣지 않는다
+        let mut x = w.clone();
+        x.locked = false;
+        x.toggle(Pane::Basket);
+        assert!(!x.visible(Pane::Basket));
+        assert!(!Workspace::load(&serde_json::json!({"rsWorkspace":x})).visible(Pane::Basket));
+        // 바구니를 끌어 탭으로 묶고 떼어 띄우기 (다른 패널과 같은 규칙)
+        let mut y = Workspace::default();
+        y.move_to(Pane::Basket, Pane::Live, 4);
+        assert!(y.group(Pane::Live).unwrap().contains(Pane::Basket));
+        y.float(Pane::Basket);
+        assert_eq!(y.floating.len(), 1);
+        assert!(Workspace::valid_layout(&y.layout, &y.floating));
+        assert_eq!(Workspace::load(&serde_json::json!({"rsWorkspace":y})), y);
     }
     #[test]
     fn workspace_last_panel_lock_restore() {

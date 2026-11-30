@@ -140,6 +140,7 @@ fn timeline_shows_running_timer_outside_plan() {
     {
         let mut c = h.app.core.lock();
         c.settings.update(|d| d["rsProLayout"]["timeline"] = json!(true));
+        c.settings.update(|d| d["rsProLayout"]["drawerTab"] = json!("timeline")); // 아래 서랍의 [예배 시간표] 탭
         // 지금부터 5시간 전에 시작해 10분이면 끝나는 계획 (지금 시각은 시간표 범위 밖)
         let now = (wp_core::util::now_ms() + wp_core::localtime::local_offset_ms()).div_euclid(60_000).rem_euclid(1440);
         let st = (now - 300).rem_euclid(1440);
