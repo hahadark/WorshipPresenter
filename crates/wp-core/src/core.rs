@@ -542,7 +542,8 @@ impl Core {
         } else {
             (None, None)
         };
-        let slides = if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
+        let mut slides = if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
+        crate::cuelink::apply_marks(&it, &mut slides); // 외부 큐 연동: 슬라이드 부분 표시 (V1 · C …)
         if slides.is_empty() && ty != "audio" { return Err(crate::i18n::tr("이 순서에 보일 슬라이드가 없습니다 (PPT 파일을 고르세요).").into()); } // [트랙 A]
         let mut meta = p.unwrap_or_else(|| {
             let mut m = json!({ "title": it["title"], "versionId": "", "versionName": "", "book": null, "first": null, "last": null, "query": "", "tpl": null, "auto": null, "hideAfter": 0, "edgeHide": false });

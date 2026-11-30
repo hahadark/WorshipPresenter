@@ -181,6 +181,11 @@ pub static ITEMS: &[Item] = &[
     link("devices", Cat::Remote, "d:devices", "Companion · 장비 (X32 · PTZ)", "장비 연결 열기", "Companion, 음향 콘솔(X32), PTZ 카메라를 등록하고 순서에 맞춰 움직이게 합니다.", "컴패니언 믹서 음향 카메라 프리셋 OSC VISCA"),
     link("cameras", Cat::Remote, "b:cameras", "카메라 설정", "카메라 설정 열기", "카메라·캡처 장치에 이름을 붙이고 큐시트 순서로 넣습니다.", "웹캠 캡처 보드 영상 입력"),
     link("lan2", Cat::Remote, "d:lan", "내부망 출력 (다른 PC 의 OBS)", "내부망 출력 열기", "송출 PC 가 따로 있을 때 그 PC 의 OBS 에서 이 프로그램의 출력 화면을 엽니다.", "네트워크 LAN 다른 컴퓨터 송출 PC"),
+    // 외부 큐 연동 (wp_core::cuelink): 중계 큐 페이지가 송출하는 곡 · 부분을 따라간다
+    val("cueLink.enabled", Cat::Remote, &["cueLink", "enabled"], "외부 큐 연동 (중계 큐 페이지가 따라오게)", "송출하는 곡 제목과 슬라이드 부분(1절 · 후렴 · 브릿지)을 바깥 큐 페이지로 보냅니다. 인터넷이 끊겨도 송출은 그대로이고, 다시 이어지면 마지막 위치를 보냅니다.", "외부 큐 연동 중계 큐시트 따라가기 클라우드 Worker 신년성회 자막", Kind::Toggle),
+    keep("cueLink.url", Cat::Remote, &["cueLink", "url"], "외부 큐 주소", "큐 페이지 주소입니다. 예: https://nyc2027-cue.hahadark-media.workers.dev", "외부 큐 주소 URL 중계", Kind::Text),
+    keep("cueLink.token", Cat::Remote, &["cueLink", "token"], "외부 큐 PIN · 연동 토큰", "큐 페이지의 진행자 PIN 이나 연동용 토큰입니다. 화면에는 가려서 보입니다.", "외부 큐 PIN 토큰 비밀번호 인증", Kind::Special),
+    keep("cuelink-status", Cat::Remote, &[], "외부 큐 연동 상태", "", "외부 큐 연동 상태 보내기 시험", Kind::Special),
     link("diagnose", Cat::Remote, "b:diagnose", "연결 점검 (예배 전 점검)", "연결 점검 열기", "출력 화면, OBS, 장비, 동기화 폴더가 제대로 이어져 있는지 한 번에 살핍니다.", "진단 테스트 확인 문제 해결"),
     // ---------------- 정보 · 업데이트 ----------------
     keep("version", Cat::About, &[], "지금 버전", "", "버전 version 릴리스 건너뛰기", Kind::Special),
@@ -252,6 +257,10 @@ pub fn search(q: &str) -> Vec<&'static Item> {
 
 /// 값을 사람이 읽는 글로 (지금 값·기본값 표시)
 pub fn value_text(it: &Item, v: &Value) -> String {
+    // 비밀 값(PIN · 토큰)은 검색 결과 · '지금:' 줄에서도 가린다
+    if it.id == "cueLink.token" {
+        return tr(if v.as_str().is_some_and(|s| !s.is_empty()) { "넣어 둠 (가림)" } else { "비어 있음" });
+    }
     match it.kind {
         Kind::Toggle => tr(if v.as_bool().unwrap_or(false) { "켬" } else { "끔" }),
         Kind::Choice(opts) => {

@@ -287,6 +287,10 @@ fn main() -> anyhow::Result<()> {
     if let Some((w, h)) = arg("--win").and_then(|s| { let (a, b) = s.split_once(['x', 'X'])?; Some((a.trim().parse::<f32>().ok()?, b.trim().parse::<f32>().ok()?)) }) {
         vp = vp.with_inner_size([w, h]).with_min_inner_size([w, h]).with_max_inner_size([w, h]).with_resizable(false).with_position([0.0, 0.0]);
     }
+    // 점검용 WP_SHOT_OFFSCREEN=1: 창을 화면 밖에 두고 작업 표시줄에도 올리지 않는다 (--shot 점검이 사용자 화면을 가리지 않게)
+    if std::env::var_os("WP_SHOT_OFFSCREEN").is_some() {
+        vp = vp.with_position([-20000.0, -20000.0]).with_taskbar(false).with_active(false);
+    }
     if let Some(i) = icon {
         vp = vp.with_icon(Arc::new(i));
     }
@@ -369,6 +373,7 @@ fn prepare(data_dir: PathBuf, web: PathBuf) -> anyhow::Result<(wp_core::core::Sh
     }
     wp_core::hymns::install(&shared); // [트랙 A] 찬송가 그림을 백그라운드로 만들고 끝나면 알림
     wp_core::sync::install(&shared); // [트랙 B] 여러 PC 동기화 · 하루 1회 백업
+    wp_core::cuelink::install(&shared); // 외부 큐 연동 (켜 둔 경우만 보냄, 네트워크는 따로 도는 스레드)
     // 받아 둔 옛 설치 파일 지우기 (설치판만). 점검 실행(--data)은 사용자 폴더를 건드리지 않는다
     if arg("--data").is_none() {
         wp_core::firstrun::start_installer_cleanup(&shared.lock().data_dir);

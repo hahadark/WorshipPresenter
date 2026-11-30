@@ -78,6 +78,7 @@ pub mod templates; // [트랙 C]
 pub mod usage; // [트랙 C]
 // [트랙 D] 외부 연동·리모컨·내부망
 pub mod companion;
+pub mod cuelink; // 외부 큐 연동 (중계 큐 페이지가 송출하는 곡 · 부분을 따라가게)
 pub mod devices;
 pub mod dpapi;
 pub mod lan;

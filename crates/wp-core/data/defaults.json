@@ -621,6 +621,11 @@
   "host": "127.0.0.1",
   "port": 8000
  },
+ "cueLink": {
+  "enabled": false,
+  "url": "",
+  "token": ""
+ },
  "devices": [],
  "imeAuto": true,
  "macros": [],

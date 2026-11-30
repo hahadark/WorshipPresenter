@@ -693,6 +693,73 @@ impl SettingsUi {
                     self.pending.push("c:obsfull"); // 보기 메뉴와 같은 길 (켜기·끄기 + 알림)
                 }
             }
+            "cueLink.token" => {
+                // PIN · 토큰은 가려서 (보이기 칸으로 잠깐 보기)
+                if !self.in_form {
+                    ui.label(RichText::new(label).strong());
+                }
+                let mut s = items::read(&v.s, it.path).as_str().unwrap_or("").to_string();
+                let show_id = egui::Id::new("set-cuelink-token-show");
+                let mut show = ui.data(|d| d.get_temp::<bool>(show_id).unwrap_or(false));
+                ui.horizontal(|ui| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut s).password(!show).desired_width(240.0));
+                    mark("set-ctl-cueLink.token", r.rect);
+                    if r.changed() {
+                        self.set(core, it.path, json!(s.trim()), label);
+                    }
+                    if ui.checkbox(&mut show, tr("보이기")).changed() {
+                        ui.data_mut(|d| d.insert_temp(show_id, show));
+                    }
+                });
+            }
+            "cuelink-status" => {
+                let st = wp_core::cuelink::status();
+                let on = v.s["cueLink"]["enabled"].as_bool().unwrap_or(false);
+                let url_ok = wp_core::cuelink::cfg_of(&v.s).is_some();
+                let ago = |k: &str| st[k].as_i64().map(|t| ((wp_core::util::now_ms() - t) / 1000).max(0));
+                let result = |r: &str| -> String {
+                    tr(match r {
+                        "applied" => "큐 페이지가 따라감",
+                        "song" => "곡만 맞춤 (부분은 그대로)",
+                        "same" => "이미 같은 자리",
+                        "nomatch" => "큐에 없는 곡 (그대로 둠)",
+                        "off" => "큐 페이지에서 자동 따라가기가 꺼져 있음",
+                        "held" => "진행자가 방금 손으로 넘겨서 잠시 쉼",
+                        "probe" => "연결됨",
+                        "skip" => "곡이 아님 (그대로 둠)",
+                        _ => "받음",
+                    })
+                    .to_string()
+                };
+                let (txt, warn) = if !on {
+                    (tr("꺼짐"), false)
+                } else if !url_ok {
+                    (tr("주소를 https:// 로 시작하게 넣어 주세요"), true)
+                } else if st["failing"].as_bool().unwrap_or(false) {
+                    (tr_args("보내지 못함: {1} — 송출은 그대로이고, 다시 시도하는 중", &[&st["error"].as_str().unwrap_or("")]), true)
+                } else if let Some(s) = ago("okAt") {
+                    let what = [st["title"].as_str().unwrap_or(""), st["label"].as_str().unwrap_or("")].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
+                    (tr_args("{1}초 전 보냄{2} → {3}", &[&s, &(if what.is_empty() { String::new() } else { format!(" ({what})") }), &result(st["result"].as_str().unwrap_or(""))]), false)
+                } else if st["pending"].as_bool().unwrap_or(false) {
+                    (tr("보내는 중…"), false)
+                } else {
+                    (tr("켜짐 — 곡을 송출하면 보냅니다"), false)
+                };
+                ui.horizontal_wrapped(|ui| {
+                    if !self.in_form {
+                        ui.label(RichText::new(label).strong());
+                    }
+                    ui.label(RichText::new(txt).color(if warn { p.warn } else { p.text2 }));
+                });
+                let r = ui.add(Btn::new(tr("지금 보내 보기")).icon("refresh-cw").size(Size::Sm).enabled(on && url_ok).tooltip(tr("지금 송출 중인 곡과 부분을 바로 다시 보냅니다. 송출 중인 것이 없으면 연결만 확인합니다.")));
+                mark("set-cuelink-resend", r.rect);
+                if r.clicked() && wp_core::cuelink::resend(core) {
+                    self.status = Some((tr("외부 큐로 보냈습니다"), false));
+                }
+                if on {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                }
+            }
             "globalkeys-status" => {
                 let ws = wp_core::winkeys::status();
                 let list = |k: &str| -> Vec<String> { ws[k].as_array().into_iter().flatten().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect() };
