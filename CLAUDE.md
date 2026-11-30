@@ -222,9 +222,10 @@ egui 0.37 은 API 가 바뀌었다: `App::ui(&mut self, ui, frame)`, `egui::Pane
 - main: README · README.en · 사용자설명서 · OBS설정가이드 메뉴 경로를 안 A 로, 대표 그림 · 주 화면 · 막대 · AI 메뉴 그림 교체, 연결 메뉴 그림 추가 (main 32a0c65).
 - release.ps1 은 assets\bible-seed.db(저장소 밖, 2.1.1 포터블의 bible.db 와 같은 해시 340ffdd3…)가 있어야 한다. PowerShell 도구에서 `2>&1` 로 돌리면 cargo 경고에 멈추므로 Bash 에서 `powershell -File tools/release.ps1 -Version X` 로.
 
-## 2026-11-30 웹 계정으로 설치판 로그인 · 교회 중계 큐 (가지 hahadark/web-login-cue-rust, 로컬만 · 릴리스 전)
+## 2026-11-30 웹 계정으로 설치판 로그인 · 교회 중계 큐 (rust 에 합침 2026-12-01, 릴리스 전)
 
 - 웹판 줄 가지 hahadark/web-login-cue 의 설치판 공통 커밋을 cherry-pick (-x 로 원 커밋 표시). wp-core keystore · webacct · cuelink `cueLink.church`, wp-app webacct_ui · 설정 새 분류 '웹 계정 · 클라우드'(Cat::Account, 외부 큐 칸은 그 '고급'으로 옮김) · 메뉴 연결 → 웹 계정 · 클라우드(`d:cloud`, 메뉴 시험 70줄).
 - `webacct_extra.rs` 는 이 줄에서 빈 자리 (클라우드 연결이 웹판 줄에만 있음). 웹판 서버(로그인 승인 · /c/<교회>/cue)는 웹판 줄 cloud/ — 배포 전이라 이 줄 설치판은 아직 실제 웹판에 로그인할 곳이 없다 (기본 주소 worshippresenter-web…workers.dev 미리보기 재배포 뒤).
 - PC 열쇠는 Windows 자격 증명 · 맥 키체인에만. 맥 길은 실제 맥에서 확인 못 함.
 - 시험: wp-core 396 · wp-app 281, 웹판 줄 `cloud/scripts/desktop-login-e2e.mjs --exe <이 줄 exe>` 23/23.
+- 2026-12-01 '바로 송출 선택=송출' 고침(23b81d6) 위로 다시 얹어(겹침 없음) rust 에 합침: wp-core 396 (21 제외) · wp-app 284 (1 제외, direct_step_tests 3 포함) · wp-output 1, 로그인 e2e 23/23, parity 48/48 같은 글자 크기(화소 차 최대 4.3%). 맥 CI 는 안 돌림.
