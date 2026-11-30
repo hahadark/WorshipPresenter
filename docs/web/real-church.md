@@ -8,6 +8,7 @@
 1. 교회: `node scripts/seed.mjs --remote --church daegusarang --name "…" --config wrangler.preview.jsonc` (PIN 8자리) + 주인 초대 줄(`invites`, role owner).
 2. 성경: 설치판 `bible.db` 를 SQLite backup 으로 복사 → `node scripts/bible-import.mjs --db <복사본> --version <id> --church daegusarang --remote --license-ok --config wrangler.preview.jsonc`.
    **D1 무료 플랜은 하루(UTC) 쓰기 10만 줄** — 번역본 하나 = 약 31,100줄. 하루 2개까지만 넣는다.
+   2026-11-30 부터 이 도구는 안전한 넣기: 보이지 않는 칸에 다 넣고 절 수를 확인한 뒤 바꾼다 (처음 넣는 번역본은 끝나야 목록에 나타남). 중간에 실패하면 보이는 번역본은 그대로 — 같은 명령을 다시 돌린다. 처음 넣는 번역본의 쓰기는 예전과 같고(약 31,100줄), **이미 있는 번역본을 다시 넣으면 두세 배**(넣기 + 옛 절 바꾸기 — 재지 않음, 하루 1개 · 넣기 전 GraphQL 로 그날 쓰기를 볼 것).
 3. 문서 · 문서가 가리키는 파일: 자료 복사본으로 설치판 동기화 엔진을 한 번 (`cargo test -p wp-core --lib cloudsync::tests::upload_copy_once -- --ignored`, 환경 `WP_SYNC_UP_URL · WP_SYNC_UP_KEY(설치판 연결 열쇠) · WP_SYNC_UP_DATA(복사본) · WP_LEGACY_DATA(빈 폴더)`).
    같은 시험이 큐시트의 찬송가 · PPT 순서를 **이 PC PowerPoint 로 슬라이드 그림**(설치판과 같은 그림)으로 만들어 올리고, 클라우드 큐시트의 그 순서를 슬라이드쇼(`images` · `texts` · `pptx:true`, 원래 파일은 `hymnFile`)로 바꾼다 — 웹 조작 화면은 옛 `.pps` 를 그리지 못하므로.
 4. 글꼴 · 등록 폴더 파일: `POST /api/v1/assets`(설치판 열쇠, sha256 로 같은 것 건너뜀). 글꼴은 `X-Asset-Font-Family` · `Weight` 로 템플릿 이름과 같게 (Malgun Gothic 300/400/700 · 구세군체 Bold · 구세군체 Regular).

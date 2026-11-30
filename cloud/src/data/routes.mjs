@@ -55,6 +55,8 @@ export function dataRoute(method, path) {
     return null;
   }
   if (/^\/api\/v1\/bible\/versions\/[A-Za-z0-9_.%-]{1,120}\/books\/\d{1,2}$/.test(path)) return method === 'PUT' ? { kind: 'data', cap: 'manage', op: 'importBook' } : null;
+  // 안전한 넣기 (2026-11-30): 넣는 중 칸을 비우고 시작 · 다 넣은 뒤 한 번에 바꾸기 (책은 위 길에 ?stage=1)
+  { const m = /^\/api\/v1\/bible\/versions\/[A-Za-z0-9_.%-]{1,120}\/(stage|commit)$/.exec(path); if (m) return method === 'POST' ? { kind: 'data', cap: 'manage', op: m[1] === 'stage' ? 'stageVersion' : 'commitVersion' } : null; }
   // 사람 계정 (identity/)
   if (path === '/api/v1/members' && get) return { kind: 'identity', cap: 'manage', op: 'list' };
   if (path === '/api/v1/members' && method === 'POST') return { kind: 'identity', cap: 'manage', op: 'create' };

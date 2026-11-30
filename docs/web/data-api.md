@@ -141,6 +141,7 @@ async function pullAll(store) {
 - 장절을 못 읽거나 범위 밖이면 **422** + 설치판과 같은 글 · 칸: `{ok:false, error, incomplete, ambiguous, rest, book:{id,name,short,chapters}, candidates:[…]}` (예: `요한복음 3장은 36절까지 있습니다.`, `요한` → `ambiguous:true` + 후보). 번역본이 없으면 404. 한 번에 20묶음까지.
 - 장절 해석은 `cloud/src/data/parser.mjs` — 설치판 `crates/wp-core/src/parser.rs` · `books.rs` 를 줄마다 옮긴 것이고, 책 목록은 `crates/wp-core/data/books.json` 을 그대로 묶는다. 입력 118개(`cloud/test/data-golden/cases.json`)를 Rust 코드로 돌린 정답과 정규화 · 책 이름 · 장절 · '장절처럼 보이나'까지 모두 같다. 설치판 파서가 바뀌면 `cloud/test/data-golden/Cargo.toml` 머리말대로 정답을 다시 만든다.
 - **7단계(등급)에서 더한 넣기 길** (주인 `manage`, 등급과 상관없이 같음 — 유료는 D1, 무료는 구글 드라이브 책 파일): `PUT /api/v1/bible/versions/{id}` `{name, language, licenseNote}` · `PUT …/{id}/books/{1~66}` `{chapters:[[[절, 본문], …], …], headings:[[장, 절, 글], …]}` · `DELETE …/{id}`. 도구 `scripts/bible-upload.mjs`. 번역본 수는 등급 한도(`tier_limit`). 자세히는 [`tiers.md`](tiers.md) 3-6.
+  **안전한 넣기 (2026-11-30, 유료 D1 만)**: `POST …/{id}/stage` → `PUT …/{id}/books/{책}?stage=1` (보이지 않는 넣는 중 칸) → `POST …/{id}/commit` `{name, language, licenseNote, expectVerses, books?}` — 넣은 절 수가 `expectVerses` 와 같을 때만 D1 batch 하나(한 트랜잭션)로 옛 본문을 바꾼다(다르면 409 `stage_mismatch`, 아무것도 바꾸지 않음). `books` 를 주면 그 책만. 넣기 도구는 이 길만 쓰고, 이 길이 없는(배포 전) 서버에서는 멈춘다. 무료(드라이브) 교회는 501 `stage_unsupported` → 도구에 `--reset-ok` 를 줄 때만 옛 길(번역본 PUT 이 먼저 비움). 책 SQL 은 UTF-8 바이트로 90,000 아래로 나눈다 (예전에는 글자 수 — 한글이면 D1 문 한도의 약 2배, 2026-11-30 점검 S1).
 - **등급에 따라 생기는 오류 코드**(`drive_*` · `tier_*`)는 [`tiers.md`](tiers.md) 5절 — 무료 교회의 받기(`sync` · `include=payload`)는 한 쪽 본문이 40개까지라 `more` 를 꼭 따라갈 것.
 - 낱말 검색(FTS)은 아직 없다(D1 FTS5 · 행 읽기 어림이 필요 — 3단계에서 정할 것).
 
@@ -153,7 +154,9 @@ node scripts/bible-import.mjs --db <bible.db> --version KRV --church <교회> --
 node scripts/bible-import.mjs --db <bible.db> --version KRV --church <교회> --only 43:1-3,45:8 --local   # 몇 장만
 node scripts/bible-import.mjs --db <bible.db> --version KRV --church <교회> --remote --license-ok         # 배포한 D1 (허락 있는 번역본만)
 ```
-- 주어진 db 를 임시 폴더로 **복사해서 사본만 읽는다** (`-wal` · `-shm` 포함, 끝나면 지움). 다시 넣으면 그 번역본을 지우고 새로 넣는다.
+- 주어진 db 를 임시 폴더로 **복사해서 사본만 읽는다** (`-wal` · `-shm` 포함, 끝나면 지움).
+- **안전한 넣기 (2026-11-30)**: 다시 넣어도 먼저 지우지 않는다. 있던 번역본이면 보이지 않는 넣는 중 칸(`version = '~stage:<id>'`)에, 처음 넣는 번역본이면 번역본 줄 없이 `<id>` 칸에 넣고, 칸의 절 · 소제목 수를 읽어 맞을 때만 바꾼다 (새 판에 없는 절만 지움 → `UPDATE OR REPLACE` 문 하나 → 번역본 줄은 맨 끝). 문마다 '넣는 중 칸이 다 찼을 때만' 조건을 달아, `--file` 이 중간에 멈춰도 보이는 번역본이 비거나 반쯤 든 채가 되지 않는다. 실패하면 그대로 다시 돌리면 된다 (넣는 중 칸을 비우고 처음부터). D1 쓰기: 처음 넣기 = 절 수만큼(예전과 같음), 다시 넣기 = 두세 배(넣기 + 옛 절 바꾸기, 재지 않음).
+- `--only` 는 그 범위만 남기고 번역본 전체를 바꾼다 (견본 · 시험용).
 - 원격 D1 은 SQL 문 하나 100 KB 까지라 INSERT 를 90 KB 아래로 나눈다. 장마다 절 수(`structure`)를 번역본 줄에 같이 넣어, 장절 확인에 절 줄을 다 읽지 않는다.
 - 크기 어림: 번역본 하나 ≈ 31,000절 ≈ 행 31,000개 · 4~6 MB (D1 하나 500 MB). **원격에 넣는 것은 하지 않았다 — 어떤 번역본을 올릴지는 사관님이 정한다.**
 

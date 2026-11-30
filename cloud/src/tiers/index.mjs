@@ -53,7 +53,7 @@ async function demoWriteCheck(request, url, r) {
 
 /** 쓰기인가 (등급을 옮기는 동안 막는 것) */
 export function isWrite(r) {
-  if (r.kind === 'data') return ['put', 'delete', 'push', 'importVersion', 'importBook', 'deleteVersion'].includes(r.op);
+  if (r.kind === 'data') return ['put', 'delete', 'push', 'importVersion', 'importBook', 'deleteVersion', 'stageVersion', 'commitVersion'].includes(r.op);
   if (r.kind === 'assets') return !['list', 'usage', 'fonts', 'get'].includes(r.op);
   return false;
 }

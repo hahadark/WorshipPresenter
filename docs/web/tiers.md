@@ -105,6 +105,7 @@
 ### 3-6. 성경 — 책 파일 + 기억
 
 - 넣기 (등급과 상관없이 같은 길, 주인): `PUT /api/v1/bible/versions/{id}` `{name, language, licenseNote}` → `PUT …/books/{1~66}` `{chapters:[[[절, 본문], …], …], headings:[[장, 절, 글], …]}` · `DELETE …/{id}`. 도구 `node scripts/bible-upload.mjs --db <bible.db 사본> --version KRV …` (유료는 기존 `bible-import.mjs` 로 D1 에 바로 넣어도 됨).
+  2026-11-30: 유료는 안전한 넣기 길(`stage` → `books?stage=1` → `commit`, [`data-api.md`](data-api.md) 4절)로 — 넣다 끊겨도 보이는 번역본은 그대로. 무료(드라이브)는 아직 옛 길뿐이라 도구에 `--reset-ok` 를 줘야 넣는다 (번역본 PUT 이 옛 책 폴더를 먼저 휴지통에 넣으므로 끊기면 빈 · 반쯤 든 번역본이 보임).
 - 책 파일은 **장마다 한 줄**인 JSON — 사람이 열어 봐도 되고, Worker 는 부른 장의 줄만 `JSON.parse` 한다(시편도 CPU 몇 ms 안).
 - 장절 확인(장 · 절 수)은 D1 `drive_bible.structure` 로(유료와 같은 `planPassage`), 본문만 드라이브. 답은 유료와 **필드까지 같다**(시험이 같은 견본 본문으로 유료 답과 비교).
 - 빠르게: 책 파일을 Worker 메모리에 기억(32 MB · 10분, 다시 넣으면 새 파일 id 라 저절로 새것). Cloudflare 캐시(`caches.default`)에도 넣어 보지만 **workers.dev 에서는 동작이 문서에 없다**(사용자 도메인에서만 동작한다고 적혀 있음) → 메모리 기억을 기본으로 삼는다.

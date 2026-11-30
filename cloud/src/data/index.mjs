@@ -14,7 +14,7 @@ import { DriveError } from '../drive/format.mjs';
 export async function handle(request, env, url, s, r) {
   const t = s.tier || (await tierOf(env, s.church));
   try {
-    if (['importVersion', 'importBook', 'deleteVersion'].includes(r.op)) return await handleImport(request, env, url, s, r, t);
+    if (['importVersion', 'importBook', 'deleteVersion', 'stageVersion', 'commitVersion'].includes(r.op)) return await handleImport(request, env, url, s, r, t);
     if (t.store === 'drive') return await driveHandle(request, env, url, s, r);
   } catch (e) {
     if (e instanceof DriveError) return drive.driveFail(e);
