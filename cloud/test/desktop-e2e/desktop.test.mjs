@@ -68,7 +68,7 @@ const sync = (church, key) => req('/api/v1/sync?since=0&limit=1', { headers: bea
 const me = key => req('/api/v1/desktop/me', { headers: { authorization: `Bearer ${key}` }, ip: newIp() });
 
 let owner = '', alice = '', aliceOwn = '', carol = '', bob = '';
-const A = `alice-${run}@example.com`, B = `bob-${run}@example.com`, C = `carol-${run}@example.com`;
+const A = `dt-alice-${run}@example.com`, B = `dt-bob-${run}@example.com`, C = `dt-carol-${run}@example.com`; // dt- : 다른 시험(login-e2e 의 carol- 거르기)과 겹치지 않게
 const AC = `dt-${run}-a`, BC = `dt-${run}-b`;
 
 before(async () => {

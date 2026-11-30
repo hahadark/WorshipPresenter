@@ -75,7 +75,7 @@ async function main() {
     const cookieOf = h => h.getSetCookie().map(c => c.split(';')[0]).filter(c => !c.endsWith('=')).join('; ');
     const owner = cookieOf((await J('/auth/login', { method: 'POST', body: { church: CH, secret: S.credentials.owner.secret } })).headers);
     const run = Date.now().toString(36);
-    const alice = `alice-${run}@example.com`;
+    const alice = `dl-alice-${run}@example.com`;
     check('주인이 편집자(구글 이메일) 초대', (await J('/api/v1/invites', { method: 'POST', cookie: owner, body: { email: alice, role: 'editor' } })).status === 201);
     // 견본 큐시트 · 곡 (웹판 문서, 지어낸 가사)
     const songId = `e2e-song-${run}`, cueId = `e2e-cue-${run}`;
