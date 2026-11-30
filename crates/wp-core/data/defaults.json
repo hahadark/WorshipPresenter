@@ -621,10 +621,14 @@
   "host": "127.0.0.1",
   "port": 8000
  },
+ "webAccount": {
+  "url": ""
+ },
  "cueLink": {
   "enabled": false,
   "url": "",
-  "token": ""
+  "token": "",
+  "church": false
  },
  "devices": [],
  "imeAuto": true,

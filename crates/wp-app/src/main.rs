@@ -49,6 +49,8 @@ mod import_ui; // [트랙 C]
 mod commentary_ui; // [트랙 C]
 mod menubar; // [트랙 C]
 mod settings_ui; // [트랙 C]
+mod webacct_ui; // 설정 → 웹 계정 · 클라우드 (웹 계정 로그인 · 교회 중계 큐, docs/web/desktop-login.md)
+mod webacct_extra; // 그 분류에 줄마다 덧붙이는 구획 (웹판 줄: 송출 · 원격 연결 · 자료 동기화)
 mod template_ui; // [트랙 C]
 mod tpl_controls; // 템플릿 편집 속성 칸 부품
 mod tpl_inspect; // 템플릿 편집 속성 칸
@@ -374,6 +376,7 @@ fn prepare(data_dir: PathBuf, web: PathBuf) -> anyhow::Result<(wp_core::core::Sh
     wp_core::hymns::install(&shared); // [트랙 A] 찬송가 그림을 백그라운드로 만들고 끝나면 알림
     wp_core::sync::install(&shared); // [트랙 B] 여러 PC 동기화 · 하루 1회 백업
     wp_core::cuelink::install(&shared); // 외부 큐 연동 (켜 둔 경우만 보냄, 네트워크는 따로 도는 스레드)
+    wp_core::webacct::init(&shared); // 웹 계정: 보관함의 PC 열쇠 읽기 · 교회 목록 새로 받기 (따로 도는 스레드)
     // 받아 둔 옛 설치 파일 지우기 (설치판만). 점검 실행(--data)은 사용자 폴더를 건드리지 않는다
     if arg("--data").is_none() {
         wp_core::firstrun::start_installer_cleanup(&shared.lock().data_dir);

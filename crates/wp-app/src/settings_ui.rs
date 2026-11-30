@@ -465,7 +465,8 @@ impl SettingsUi {
                 // 인스펙터 양식: 왼쪽 오른쪽 정렬 이름표 칸 + 오른쪽 조절 칸 (좁으면 위아래로)
                 let w = ui.available_width();
                 let lw = crate::widgets::form_label_w(w);
-                if lw > 0.0 {
+                // 웹 계정 분류의 큰 판은 이름표 칸 없이 폭 전체 (안에서 양식 줄을 따로 그린다)
+                if lw > 0.0 && it.id != "webacct" {
                     ui.horizontal_top(|ui| {
                         let label = if matches!(it.kind, Kind::Toggle) || (matches!(it.kind, Kind::Special) && it.id == "obsfull") { String::new() } else { tr(it.label) };
                         crate::widgets::form_label(ui, lw, &label, &tr(it.desc));
@@ -692,6 +693,10 @@ impl SettingsUi {
                 if r.changed() {
                     self.pending.push("c:obsfull"); // 보기 메뉴와 같은 길 (켜기·끄기 + 알림)
                 }
+            }
+            "webacct" => {
+                // 웹 계정 · 클라우드 (crate::webacct_ui — 웹판 줄은 송출 · 원격 연결 · 자료 동기화 구획을 덧붙인다)
+                crate::webacct_ui::panel(ui, core, &mut |ui, core| crate::webacct_extra::section(ui, core));
             }
             "cueLink.token" => {
                 // PIN · 토큰은 가려서 (보이기 칸으로 잠깐 보기)
