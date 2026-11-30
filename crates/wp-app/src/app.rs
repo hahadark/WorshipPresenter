@@ -1054,8 +1054,8 @@ impl App {
                         changed |= crate::parity_ui::editor(ui, e, &cams); // [트랙 A] 카메라 · 슬라이드쇼 · 영상
                     }
                 }
-                // 외부 큐 연동을 켰을 때만: 슬라이드마다 부분 표시 (PPT 는 슬라이드 번호 차례, 공지·찬양은 글 묶음 차례)
-                if matches!(ty.as_str(), "hymn" | "text" | "song") && core.lock().settings.get()["cueLink"]["enabled"].as_bool().unwrap_or(false) {
+                // 외부 큐 연동 · 교회 중계 큐를 켰을 때만: 슬라이드마다 부분 표시 (PPT 는 슬라이드 번호 차례, 공지·찬양은 글 묶음 차례)
+                if matches!(ty.as_str(), "hymn" | "text" | "song") && { let s = core.lock().settings.get().clone(); s["cueLink"]["enabled"].as_bool().unwrap_or(false) || s["cueLink"]["church"].as_bool().unwrap_or(false) } {
                     changed |= ce_row(ui, &tr("부분 표시"), |ui| {
                         let ch = ce_text(ui, e, "partMarks", "예: V1 V1 C V2 C B C (슬라이드 차례대로, 비울 칸은 -)", w);
                         ce_note(ui, &tr("외부 큐 연동용 · V1 V2 = 절 · C = 후렴 · B = 브릿지 · PC = 프리코러스 · T = 태그 · E = 엔딩 · 찬양 가사의 [V1] [후렴] 이름표가 있으면 비워 두세요"), p.muted);
