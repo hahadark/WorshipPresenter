@@ -18,9 +18,10 @@
   },
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "ChurchRoom" }]
+    // CUES: 교회별 중계 큐 방 (cue/room.mjs, docs/web/church-cue.md)
+    "bindings": [{ "name": "ROOMS", "class_name": "ChurchRoom" }, { "name": "CUES", "class_name": "CueRoom" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChurchRoom"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChurchRoom"] }, { "tag": "v2", "new_sqlite_classes": ["CueRoom"] }],
   "d1_databases": [
     {
       "binding": "DB",

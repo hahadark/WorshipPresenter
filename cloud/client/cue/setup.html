@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="robots" content="noindex">
+<title>중계 큐 · 걸기 · 나눠 주기</title>
+<link rel="stylesheet" href="/cloud/cue/cue.css">
+<script type="application/json" id="wp-cfg">"__WP_CLOUD__"</script>
+</head>
+<body class="setup">
+<header class="top">
+  <div class="mt"><span id="title">중계 큐</span><small id="stat">불러오는 중…</small></div>
+  <a class="back" id="back" href="/owner">← 주인 화면</a>
+</header>
+<main>
+  <section class="card">
+    <h2>중계 큐에 걸 큐시트</h2>
+    <div class="row">
+      <select id="cue" aria-label="걸 큐시트"></select>
+      <button type="button" class="btn primary" id="hang">걸고 열기</button>
+      <button type="button" class="btn" id="refresh" title="큐시트를 고친 뒤 중계 큐에도 반영합니다">다시 불러오기</button>
+      <button type="button" class="btn danger" id="close">닫기</button>
+    </div>
+    <p class="muted" id="hung"></p>
+    <div class="opts">
+      <label><input type="checkbox" id="follow"> 설치판 자동 따라가기 <span class="muted" id="follow-last"></span></label>
+      <div class="row"><span class="k">보기 화면</span>
+        <label><input type="radio" name="view" value="public" id="view-public"> 주소 아는 누구나</label>
+        <label><input type="radio" name="view" value="members" id="view-members"> 교회 로그인한 사람만</label>
+      </div>
+      <div class="row"><span class="k">진행자</span>
+        <span>주인 · 편집자 계정</span>
+        <label><input type="checkbox" id="pin-on"> 현장 임시 PIN 함께 쓰기</label>
+      </div>
+    </div>
+    <p class="err" id="err"></p>
+  </section>
+
+  <div class="share">
+    <section class="card">
+      <h3>보기 화면 <small>카메라 · 스위처 · 음향</small></h3>
+      <div class="muted" id="view-who">로그인 없이 주소만으로</div>
+      <div class="row"><div class="qr" id="qr-view"></div></div>
+      <code class="url" id="url-view"></code>
+      <div class="row">
+        <button type="button" class="btn" data-copy="url-view">주소 복사</button>
+        <button type="button" class="btn" id="save-qr">QR 저장</button>
+        <a class="btn" id="open-view" target="_blank" rel="noopener">열기 ↗</a>
+      </div>
+      <p class="muted">교회 고정 주소입니다. 매주 위에서 큐시트만 바꿔 걸면 부스에 붙여 둔 QR 을 계속 씁니다.</p>
+    </section>
+    <section class="card">
+      <h3>진행자 화면 <small>찬양팀 · 중계 PD</small></h3>
+      <div class="muted">교회 계정 또는 현장 PIN</div>
+      <div class="row"><div class="qr" id="qr-control"></div></div>
+      <code class="url" id="url-control"></code>
+      <div class="row">
+        <button type="button" class="btn" data-copy="url-control">주소 복사</button>
+        <a class="btn" id="open-control" target="_blank" rel="noopener">진행자 화면 열기 ↗</a>
+      </div>
+      <div class="row" id="pin-row" hidden>
+        <span class="pin">현장 임시 PIN <b id="pin">----</b></span>
+        <button type="button" class="btn" id="pin-new">새로 뽑기</button>
+        <span class="muted" id="pin-exp"></span>
+      </div>
+      <p class="muted">교회 주인 · 편집자 계정으로 로그인된 기기는 PIN 없이 바로 넘깁니다. 임시 봉사자에게만 PIN 을 알려 주세요 (12시간 뒤 저절로 꺼짐).</p>
+    </section>
+  </div>
+</main>
+<script src="/shared/vendor/qrcode-generator.js"></script>
+<script src="/cloud/cue/cue-setup.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>워십프리젠터 웹 — PC 연결</title>
+<link rel="stylesheet" href="/cloud/cloud.css">
+<link rel="stylesheet" href="/cloud/desktop.css">
+<script type="application/json" id="wp-cfg">"__WP_CLOUD__"</script>
+</head>
+<body>
+<main class="dk">
+  <div class="muted dk-brand">워십프리젠터 웹</div>
+
+  <!-- 불러오는 중 · 오류 -->
+  <section id="dk-load"><p class="muted">불러오는 중…</p></section>
+  <section id="dk-error" hidden>
+    <h1 id="dk-error-title">연결할 수 없습니다</h1>
+    <p class="err" id="dk-error-msg"></p>
+    <p class="muted">설치판의 <b>설정 → 웹 계정 · 클라우드</b>에서 <b>웹 계정으로 로그인</b>을 다시 누르면 새 화면이 열립니다.</p>
+    <div class="row" id="dk-error-actions"></div>
+  </section>
+
+  <!-- 2-A 승인 -->
+  <section id="dk-approve" hidden>
+    <h1>이 PC에서 워십프리젠터를 연결할까요?</h1>
+    <div class="box">
+      <label>로그인된 계정</label>
+      <div class="row dk-between"><b id="dk-who"></b><button type="button" id="dk-switch" class="dk-small">계정 바꾸기</button></div>
+      <label>설치판에 뜬 확인 코드와 같은지 보세요</label>
+      <div class="dk-code-box">
+        <span class="dk-code" id="dk-code">--- ---</span>
+        <span class="muted" id="dk-left"></span>
+      </div>
+      <label for="dk-name">이 PC 이름 (주인 화면 목록에 표시)</label>
+      <input id="dk-name" maxlength="60" autocomplete="off">
+      <div class="muted dk-meta" id="dk-meta"></div>
+      <label>이 계정으로 연결되는 교회</label>
+      <ul class="dk-churches" id="dk-churches"></ul>
+      <p class="muted dk-safe">구글 비밀번호나 구글 열쇠는 PC에 넘어가지 않습니다. 이 PC 전용 연결 열쇠만 발급되며, 웹판 주인 화면에서 언제든 끊을 수 있습니다.</p>
+      <div class="stack">
+        <button type="button" class="primary big" id="dk-allow">이 PC 연결 허용</button>
+        <button type="button" class="big" id="dk-cancel">취소</button>
+      </div>
+      <p class="err" id="dk-err"></p>
+    </div>
+  </section>
+
+  <!-- 2-B 끝 -->
+  <section id="dk-done" hidden>
+    <div class="dk-check" aria-hidden="true">✓</div>
+    <h1 id="dk-done-title">이 PC가 연결되었습니다</h1>
+    <p class="muted" id="dk-done-msg">워십프리젠터 설치판으로 돌아가시면 바로 로그인되어 있습니다. 이 브라우저 창은 닫으셔도 됩니다.</p>
+    <div class="box">
+      <div class="row dk-between"><span class="muted">PC 이름</span><b id="dk-done-name"></b></div>
+      <div class="row dk-between"><span class="muted">계정</span><b id="dk-done-who"></b></div>
+      <div class="row dk-between"><span class="muted">기본 교회</span><b id="dk-done-church"></b></div>
+    </div>
+    <div class="row">
+      <a class="big" id="dk-owner" href="/owner">주인 화면 열기</a>
+    </div>
+    <details class="box" id="dk-manual-box">
+      <summary>설치판이 아직 '기다리는 중'인가요? (수동 마무리 코드)</summary>
+      <p class="muted">PC 방화벽 · 보안 프로그램 때문에 자동 전달이 막혔을 때만 아래 코드를 설치판의 <b>코드 직접 입력</b> 칸에 넣으세요 (5분 · 한 번만).</p>
+      <div class="dk-code-box"><span class="dk-code" id="dk-manual">---</span><button type="button" id="dk-copy">복사</button></div>
+    </details>
+  </section>
+</main>
+<script src="/cloud/desktop.js"></script>
+</body>
+</html>

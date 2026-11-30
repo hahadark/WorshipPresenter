@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="robots" content="noindex">
+<title>중계 큐 · 보기</title>
+<link rel="stylesheet" href="/cloud/cue/cue.css">
+<script type="application/json" id="wp-cfg">"__WP_CLOUD__"</script>
+</head>
+<body class="view offline">
+<div class="banner" id="banner">연결 끊김 — 다시 잇는 중… (화면 내용이 지난 것일 수 있음)</div>
+<header class="top">
+  <div class="mt" id="mt">불러오는 중…<small></small></div>
+  <span class="conn" id="conn"><i></i><span>연결 중</span></span>
+</header>
+<div class="waiting" id="waiting" hidden>
+  <h1>중계 큐가 아직 열리지 않았습니다</h1>
+  <p id="waiting-msg">교회 주인 · 편집자가 웹판에서 큐시트를 걸고 열면 이 화면이 저절로 바뀝니다. 이 화면을 그대로 두세요.</p>
+</div>
+<main id="main" hidden>
+  <section class="card now" id="now"></section>
+  <section class="card next" id="next"></section>
+  <details class="card all" id="all">
+    <summary>순서 전체 목록</summary>
+    <div class="listwrap" id="list"></div>
+  </details>
+</main>
+<div class="foot" id="foot"></div>
+<script src="/cloud/cue/cue-common.js"></script>
+<script src="/cloud/cue/cue-view.js"></script>
+</body>
+</html>

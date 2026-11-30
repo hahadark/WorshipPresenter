@@ -10,6 +10,7 @@ import { tierOf } from '../tiers/index.mjs';
 import * as drive from '../drive/docs.mjs'; // 무료 등급: 본문은 구글 드라이브
 import * as driveBible from '../drive/bible.mjs';
 import { DriveError } from '../drive/format.mjs';
+import { noteUse } from '../desktop/keys.mjs';
 
 export async function handle(request, env, url, s, r) {
   const t = s.tier || (await tierOf(env, s.church));
@@ -74,6 +75,7 @@ export async function bearer(request, env, url, r, next = handle) { // next: 2C 
     return fail(401, '교회 이름이나 열쇠(PIN)가 맞지 않습니다.');
   }
   const s = { church: hit.church, role: 'bridge', cred: hit.cred, exp: 0 };
+  if (String(hit.cred).startsWith('p:')) await noteUse(env, hit.church, hit.cred, 'sync').catch(() => null); // 웹 계정 PC 의 '사용 기능'
   if (r.cap && !can('bridge', r.cap)) return fail(403, '이 기기에는 그 권한이 없습니다.');
   return next(request, env, url, s, r);
 }

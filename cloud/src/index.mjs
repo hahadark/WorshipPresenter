@@ -18,8 +18,11 @@ import { limitsOf } from './tiers/limits.mjs';
 import * as demo from './tiers/demo.mjs';
 import * as admin from './tiers/admin.mjs';
 import * as google from './drive/oauth.mjs';
+import * as desktop from './desktop/index.mjs'; // 웹 계정으로 설치판 로그인 (docs/web/desktop-login.md)
+import * as cue from './cue/index.mjs'; // 교회별 중계 큐 /c/<교회>/cue (docs/web/church-cue.md)
 
 export { ChurchRoom } from './room.mjs';
+export { CueRoom } from './cue/room.mjs'; // 교회별 중계 큐 (docs/web/church-cue.md)
 
 const room = (env, church) => env.ROOMS.get(env.ROOMS.idFromName(church));
 const roomName = s => (s.role === 'demo' ? demo.demoRoom(s) : s.church);
@@ -88,6 +91,8 @@ async function handle(request, env) {
   if (path === '/api/v1/admin/churches' && method === 'POST') return adminCreateChurch(request, env);
   if (path.startsWith('/api/v1/admin/')) return admin.handle(request, env, url);
   if (path.startsWith('/auth/google/')) { const x = await google.publicRoute(request, env, url); if (x) return x; }
+  if (path.startsWith('/auth/desktop/') || path.startsWith('/api/v1/desktop/')) { const x = await desktop.publicRoute(request, env, url); if (x) return x; }
+  if (path.startsWith('/c/')) { const x = await cue.route(request, env, url); if (x) return x; }
   if (path.startsWith('/auth/')) { const x = await identity.publicRoute(request, env, url); if (x) return x; }
   if (isPhonePath(path)) return media.publicRoute(request, env, url, toRoom); // 휴대폰 카메라: 로그인 대신 서명 링크
 
@@ -115,6 +120,7 @@ async function handle(request, env) {
     if (key) {
       const v = await auth.verify(env, key.church, key.secret, ['bridge'], ipOf(request));
       if (!v.ok) return fail(v.status, v.error);
+      await desktop.noteUse(env, key.church, v.cred, 'send').catch(() => null); // 웹 계정 PC 면 주인 화면 '사용 기능'
       return toRoom(env, request, { church: key.church, role: 'bridge', cred: v.cred });
     }
     if (!session || !can(session.role, 'source')) return fail(401, '설치판 연결 열쇠가 필요합니다.');
@@ -194,6 +200,7 @@ async function handle(request, env) {
   else if (r.kind === 'control') res = await control.handle(request, env, url, s, r);
   else if (r.kind === 'media-api') res = await media.handle(request, env, url, s, r); // ('media' 는 1단계 설치판 파일 중계)
   else if (r.kind === 'tiers') res = await tiers.handle(request, env, url, s, r);
+  else if (r.kind === 'desktops') res = await desktop.handle(request, env, url, s, r); // 로그인된 설치판 PC (주인)
   else res = await toRoom(env, request, s);
   return withCookies(res, [...(fresh?.headers || []), ...(renewed || [])]);
 }

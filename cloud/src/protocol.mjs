@@ -7,6 +7,7 @@ import { aiRoute } from './ai/routes.mjs'; // 5단계 AI 길 (docs/web/ai.md)
 import { controlRoute } from './control/index.mjs'; // 3단계 웹 조작 화면 (docs/web/egui-web.md)
 import { mediaRoute } from './media/routes.mjs'; // 4단계 B 미디어 길 (docs/web/media.md)
 import { tierRoute } from './tiers/index.mjs'; // 7단계 등급 길 (docs/web/tiers.md)
+import { desktopRoute } from './desktop/routes.mjs'; // 로그인된 설치판 PC (docs/web/desktop-login.md)
 
 export const PROTOCOL = 1;
 
@@ -88,7 +89,7 @@ export function route(method, path, query) {
   if (get && path === '/api/v1/room') return { kind: 'room', cap: 'manage' };
   if (path === '/api/v1/credentials' && (get || post)) return { kind: 'api', cap: 'manage' };
   if (method === 'DELETE' && /^\/api\/v1\/credentials\/[A-Za-z0-9]{6,24}$/.test(path)) return { kind: 'api', cap: 'manage' };
-  return dataRoute(method, path) || assetRoute(method, path) || aiRoute(method, path) || mediaRoute(method, path) || tierRoute(method, path) || controlRoute(method, path) || loginRoute(method, path);
+  return dataRoute(method, path) || assetRoute(method, path) || aiRoute(method, path) || mediaRoute(method, path) || tierRoute(method, path) || controlRoute(method, path) || loginRoute(method, path) || desktopRoute(method, path);
 }
 
 /** 출력 화면이 /api/command 로 알릴 수 있는 것 (설치판 내부망 출력과 같은 경계). 그 밖의 명령은 클라우드에서 받지 않는다. */

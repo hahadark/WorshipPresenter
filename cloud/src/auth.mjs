@@ -6,6 +6,7 @@ import * as guard from './guard.mjs';
 import { ROLES, SESSION_TTL, validChurch } from './protocol.mjs';
 import { memberAlive } from './identity/members.mjs'; // 2단계 사람 계정 ('m:' 열쇠)
 import { demoAlive } from './tiers/demo.mjs'; // 7단계 둘러보기 ('d:' 열쇠)
+import * as desktop from './desktop/keys.mjs'; // 웹 계정으로 설치판 로그인 ('p:' 열쇠, docs/web/desktop-login.md)
 
 const enc = new TextEncoder();
 export const COOKIE = 'wp_session';
@@ -35,7 +36,7 @@ export async function credHash(env, church, role, secret) {
 
 // ---------- 열쇠 만들기 ----------
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; // 헷갈리는 0 O 1 l I 를 뺌
-function randomText(n) {
+export function randomText(n) {
   const out = [];
   while (out.length < n) {
     for (const b of crypto.getRandomValues(new Uint8Array(n * 2))) {
@@ -101,6 +102,7 @@ export function forget(church, cred) {
 export async function credentialAlive(env, church, cred, now = Date.now(), role = '') {
   if (String(cred).startsWith('m:')) return memberAlive(env, church, cred, role, now);
   if (String(cred).startsWith('d:')) return role === 'demo' && demoAlive(env, church, now);
+  if (String(cred).startsWith('p:')) return desktop.desktopAlive(env, church, cred, now);
   const key = `${church}/${cred}`;
   const hit = live.get(key);
   if (hit && now - hit.at < LIVE_MS) return hit.ok;
@@ -131,6 +133,8 @@ export async function verify(env, church, secret, roles, ip, now = Date.now()) {
   const bad = { ok: false, status: 401, error: '교회 이름이나 열쇠(PIN)가 맞지 않습니다.' };
   if (!configured(env)) return { ok: false, status: 503, error: '로그인이 아직 설정되지 않았습니다.' };
   if (!validChurch(church) || typeof secret !== 'string' || secret.length < 4 || secret.length > 128) return bad;
+  // 웹 계정으로 로그인한 설치판의 PC 열쇠 '교회.wpd1_…' (설치판 연결 자리만)
+  if (secret.startsWith('wpd1_')) return desktop.verifyChurchKey(env, church, secret, roles, ip, now);
   // 교회 전체 잠금은 PIN(6자리)에만: 긴 열쇠(설치판 · 출력 · 주인)는 맞히기가 불가능하므로 주소별로만 늦춘다.
   // 그렇지 않으면 누구든 틀린 PIN 을 30번 보내 설치판 연결 · OBS 로그인까지 막을 수 있다.
   const pinLike = secret.length <= 12;

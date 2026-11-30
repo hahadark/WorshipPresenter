@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="robots" content="noindex">
+<title>중계 큐 · 진행자</title>
+<link rel="stylesheet" href="/cloud/cue/cue.css">
+<script type="application/json" id="wp-cfg">"__WP_CLOUD__"</script>
+</head>
+<body class="ctl offline">
+<div class="banner">연결 끊김 — 다시 잇는 중… 넘김이 전달되지 않음</div>
+<header class="top">
+  <div class="mt">진행자<small id="sub">중계 큐 넘기기</small></div>
+  <span class="who" id="who">보기 <b>–</b>대</span>
+  <span class="conn" id="conn"><i></i><span>연결 중</span></span>
+</header>
+
+<form class="pinbox" id="pinbox" hidden>
+  <div class="pin-title">진행자 PIN</div>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="••••">
+  <button type="submit">들어가기</button>
+  <div class="err" id="pinerr"></div>
+  <p class="note">교회 주인 · 편집자 계정으로 로그인한 기기는 PIN 없이 바로 열립니다. <a id="login-link" href="/login">교회 계정으로 로그인</a></p>
+</form>
+<div class="waiting" id="needlogin" hidden>
+  <h1>교회 계정으로 로그인해 주세요</h1>
+  <p>진행자 화면은 교회 주인 · 편집자만 엽니다. 현장 임시 PIN 이 켜져 있으면 PIN 으로도 들어올 수 있습니다.</p>
+  <p><a id="login-link2" href="/login">교회 계정으로 로그인</a></p>
+</div>
+
+<main id="app" hidden>
+  <div class="card full">
+    <div class="row">
+      <select id="meet" aria-label="중계 큐에 걸 큐시트"></select>
+      <span class="via" id="via"></span>
+    </div>
+  </div>
+  <div class="card full follow" id="followCard">
+    <div class="row">
+      <button id="bFollow" class="fbtn" type="button" aria-pressed="true" title="워십프리젠터 설치판이 송출하는 곡·부분을 따라갑니다. 손으로 넘기면 손으로 넘긴 값이 우선(15초 동안 자동 신호를 쉼)">자동 따라가기 <b>켜짐</b></button>
+      <span class="flast" id="flast">설치판 신호 아직 없음</span>
+    </div>
+  </div>
+  <div class="card full" id="closedCard" hidden><div class="lbl">중계 큐가 닫혀 있습니다</div><p class="meta">위에서 큐시트를 고르면 걸고 엽니다.</p></div>
+  <section class="card now" id="now"></section>
+  <section class="card next" id="next"></section>
+  <section class="card full">
+    <div class="lbl">순서 목록 <span class="pos">곡 이름 = 그 곡 처음 · 칸 = 그 부분으로</span></div>
+    <div id="list"></div>
+  </section>
+  <p class="legend full">키보드: → / 스페이스 / PageDown = 다음 부분 · ← / PageUp = 이전 부분 · ↓ = 다음 곡 · ↑ = 이전 곡(곡 처음)</p>
+</main>
+
+<nav class="pad" id="pad" hidden>
+  <div class="small">
+    <button id="bPrev" type="button">◀ 이전 부분</button>
+    <button id="bPrevSong" type="button">⏮ 이전 곡</button>
+    <button id="bNextSong" type="button">다음 곡 ⏭</button>
+  </div>
+  <button class="go" id="bNext" type="button">다음 ▶<small id="goHint"></small></button>
+</nav>
+<div class="toast" id="toast"></div>
+<script src="/cloud/cue/cue-common.js"></script>
+<script src="/cloud/cue/cue-control.js"></script>
+</body>
+</html>

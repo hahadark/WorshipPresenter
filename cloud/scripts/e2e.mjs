@@ -40,8 +40,10 @@ async function main() {
       // 등급 기억을 끄고(옮기기 시험이 30초를 기다리지 않게) 데모 주소별 한도를 시험하기 쉽게 줄인다
       '--var', 'TIER_CACHE_MS:0', '--var', 'DEMO_ENABLED:1', '--var', 'SERVICE_OVERRIDES:{"freeSignupsPerDay":100000,"signupsPerIpPerHour":1000}', '--var', 'TIER_OVERRIDES:{"demo":{"perIpPerMinute":40,"entriesPerIpPerHour":200}}'], { cwd: cloud, stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
-    dev.stdout.on('data', d => { log += d; });
-    dev.stderr.on('data', d => { log += d; });
+    // WP_E2E_LOG=<파일>: wrangler dev 출력(서버 오류 · console.error)을 파일로 (실패 원인 보기)
+    const logFile = process.env.WP_E2E_LOG ? (await import('node:fs')).createWriteStream(process.env.WP_E2E_LOG) : null;
+    dev.stdout.on('data', d => { log += d; logFile?.write(d); });
+    dev.stderr.on('data', d => { log += d; logFile?.write(d); });
     const t0 = Date.now();
     for (;;) {
       try { const r = await fetch(base + '/health'); if (r.ok) break; } catch { /* 아직 */ }
@@ -51,7 +53,7 @@ async function main() {
     console.log(`로컬 클라우드: ${base}`);
   }
   // 기본: test/e2e/*.test.mjs (1단계) + test/data-e2e/*.test.mjs (2단계 A) + test/assets-e2e/*.test.mjs (2단계 C) + test/ai-e2e/*.test.mjs (5단계) + test/media-e2e/*.test.mjs (4단계 B) + test/tiers-e2e/*.test.mjs (7단계 등급)
-  const all = ['e2e', 'data-e2e', 'assets-e2e', 'ai-e2e', 'media-e2e', 'tiers-e2e', 'login-e2e', 'review-e2e'].flatMap(d => existsSync(join(cloud, 'test', d)) ? readdirSync(join(cloud, 'test', d)).filter(f => f.endsWith('.test.mjs')).sort().map(f => join('test', d, f)) : []);
+  const all = ['e2e', 'data-e2e', 'assets-e2e', 'ai-e2e', 'media-e2e', 'tiers-e2e', 'login-e2e', 'review-e2e', 'desktop-e2e'].flatMap(d => existsSync(join(cloud, 'test', d)) ? readdirSync(join(cloud, 'test', d)).filter(f => f.endsWith('.test.mjs')).sort().map(f => join('test', d, f)) : []);
   const files = process.argv.slice(2).length ? process.argv.slice(2) : all;
   const t = spawn(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=30000', '--test-force-exit', ...files], { cwd: cloud, stdio: 'inherit', env: { ...process.env, WP_BASE: base, ...(fake ? { WP_FAKE_GOOGLE: fake.url } : {}) } });
   const code = await new Promise(r => t.on('exit', r));

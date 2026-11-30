@@ -42,6 +42,8 @@ export class ChurchRoom extends DurableObject {
     if (path === '/bridge') return this.acceptSource(request, who, await this.deskGone());
     if (path === '/events') return this.acceptViewer(request, url, who);
     if (path === '/internal/revoke') return this.revoke(url.searchParams.get('cred') || '');
+    // 주인 화면 '로그인된 설치판 PC': 지금 송출 주체로 붙은 열쇠들 (Worker 만 부름 — 밖에서 온 /internal/* 는 Worker 의 길표에 없다)
+    if (path === '/internal/creds') return json({ ok: true, creds: this.ctx.getWebSockets('source').map(ws => String(this.att(ws).cred || '')) });
     if (path.startsWith('/rtc/')) return signal.roomFetch(this, request, url, who);
     if (path === '/r/state') return this.remoteState(request);
     if (path === '/api/ack') return json({ ok: true });

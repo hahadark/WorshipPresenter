@@ -33,6 +33,9 @@ mkdirSync(join(out, 'cloud'), { recursive: true });
 for (const f of readdirSync(join(cloud, 'client'))) {
   if (f.endsWith('.js') || f.endsWith('.css')) copyFileSync(join(cloud, 'client', f), join(out, 'cloud', f));
 }
+// 교회별 중계 큐 화면 (client/cue/*.js · *.css → /cloud/cue/)
+mkdirSync(join(out, 'cloud', 'cue'), { recursive: true });
+for (const f of readdirSync(join(cloud, 'client', 'cue'))) if (f.endsWith('.js') || f.endsWith('.css')) copyFileSync(join(cloud, 'client', 'cue', f), join(out, 'cloud', 'cue', f));
 // 도움말 그림 (견본 교회로 찍은 것 — 공개 정적 파일): client/help/*.jpg → /cloud/help/
 mkdirSync(join(out, 'cloud', 'help'), { recursive: true });
 for (const f of (() => { try { return readdirSync(join(cloud, 'client', 'help')); } catch { return []; } })()) if (/\.(jpe?g|png)$/i.test(f)) copyFileSync(join(cloud, 'client', 'help', f), join(out, 'cloud', 'help', f));

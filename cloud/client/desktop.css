@@ -1,0 +1,14 @@
+/* 웹 계정으로 설치판 로그인: 승인 · 끝 화면 (cloud.css 위에 얹는 것만) */
+main.dk { max-width: 460px; }
+.dk-brand { font-weight: 700; margin-bottom: 6px; }
+.dk-between { justify-content: space-between; }
+.dk-small { padding: 4px 9px; font-size: 12px; }
+.dk-code-box { margin: 8px 0 4px; padding: 12px 14px; border: 1px dashed currentColor; border-radius: 6px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dk-code { font-family: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 22px; font-weight: 700; letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+.dk-meta { margin-top: 4px; font-size: 12.5px; }
+.dk-churches { margin: 4px 0 10px; padding-left: 18px; }
+.dk-churches li { margin: 3px 0; }
+.dk-churches .muted { margin-left: 4px; }
+.dk-safe { font-size: 12.5px; }
+.dk-check { width: 44px; height: 44px; border-radius: 50%; border: 2px solid currentColor; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; margin: 8px 0; }
+section[hidden], details[hidden], a[hidden] { display: none !important; }
