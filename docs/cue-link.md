@@ -16,6 +16,11 @@
 - 점검 `crates/wp-core/examples/cuelink_dump.rs <큐시트.json>`: 순서마다 모든 슬라이드의 신호를 JSON 줄로. 바깥 저장소 `tools/check-cues.mjs` 가 이것을 큐 페이지 규칙에 넣어 본다 (2026-11-30 가사 큐시트 56개 중 54개가 모든 칸을 차례대로, 열려라 에바다 2개는 `간주` 슬라이드가 없어 그 칸만 건너뜀).
 - 시험 구동기 `crates/wp-core/examples/cuelink_drive.rs` (창 없음, 표준 입력 `send N` · `step ±1` · `blackhole` · `status`). 바깥 큐 저장소의 `tools/e2e-follow.mjs` 가 `WP_CUELINK_DRIVER` 로 부른다.
 
+## 교회 중계 큐 (웹 계정, 2026-11-30 밤)
+
+- 설정 → **웹 계정 · 클라우드**(새 분류). 위 외부 큐 칸은 이 분류의 '고급'으로 옮겼다(값 그대로). 웹 계정으로 로그인한 뒤 '중계 큐 자동 따라가기'(`cueLink.church`)를 켜면 웹판의 우리 교회 중계 큐(`<웹판>/c/<교회>/cue/api/follow`, `Bearer <교회>.<PC 열쇠>`)로 같은 신호를 보낸다. 외부 큐(`cueLink.enabled`)가 켜져 있으면 그쪽이 먼저.
+- 편집칸 `부분 표시` 는 외부 큐나 교회 중계 큐를 켰을 때 보인다. 로그인 · 열쇠 · 보안은 `wp_core::webacct` · `keystore`, 웹판 쪽 문서는 웹판 줄의 docs/web/desktop-login.md · church-cue.md.
+
 ## 큐 Worker (바깥 저장소)
 
 `worker/follow.js` 가 곡 이름(띄어쓰기·괄호·앞 번호 무시, 악보 제목·별칭)으로 곡을 찾고, 부를 차례를 큐시트 진행 순서(반복만큼 펼침)와 맞대어 칸을 고른다. 반복(C×3)은 같은 칸에 머문다. 못 찾으면 곡만. 진행자가 손으로 넘기면 15초 동안 자동 신호를 쉬고(손으로 넘긴 값 우선), 진행자 화면에 `자동 따라가기` 켜기·끄기와 마지막 자동 신호가 보인다.
