@@ -1,5 +1,7 @@
-//! 클라우드 연결 창 (웹판 1단계, wp_core::cloud). 기본 꺼짐.
-//! - 여는 곳: 메뉴 연결 → 클라우드 연결(`d:cloud`), 휴대폰 리모컨 · 웹 편집기 창의 '클라우드 연결…' 단추, 점검 인자 `--tool cloud`.
+//! 클라우드 연결 (웹판 1단계, wp_core::cloud). 기본 꺼짐.
+//! - 2026-11-30 사관님 결정 Q2: 따로 뜨는 창 대신 설정 → 웹 계정 · 클라우드 분류(webacct_ui · webacct_extra)에 합쳤다.
+//!   메뉴 연결 → 웹 계정 · 클라우드(`d:cloud`) · 리모컨 · 웹 편집기 창의 단추 · `--tool cloud` 모두 그 분류를 연다.
+//!   아래 `body` 의 칸들은 webacct_extra 가 나눠 쓴다 (수동 주소 · 열쇠는 '고급').
 //! - 주소 · 연결 열쇠 · 받을 것(리모컨 · 웹 편집기) · 상태 · 클라우드로 보고 있는 화면 수.
 
 use eframe::egui::{self, RichText};
@@ -17,7 +19,7 @@ struct St {
 static ST: once_cell::sync::Lazy<parking_lot::Mutex<St>> = once_cell::sync::Lazy::new(Default::default);
 
 pub fn open() {
-    OPEN.store(true, Ordering::SeqCst);
+    crate::webacct_ui::request_open();
 }
 
 /// 다른 창(리모컨 · 웹 편집기)에 두는 여는 단추
@@ -63,22 +65,25 @@ pub fn show(ctx: &egui::Context, core: &Shared) {
 }
 
 fn body(ui: &mut egui::Ui, core: &Shared) {
-    use crate::widgets::{form_row, group_head};
+    send_section(ui, core);
+    crate::widgets::group_head(ui, &wp_core::i18n::tr("수동 연결 (교회 ID · 연결 열쇠)"));
+    manual_section(ui, core);
+    crate::cloudsync_ui::section(ui, core); // 2단계 B 자료 동기화
+}
+
+/// 손으로 넣는 클라우드 주소 · '교회.열쇠' (웹 계정으로 로그인하지 않거나, 예전 열쇠를 그대로 쓸 때 — 설정 '고급')
+pub fn manual_section(ui: &mut egui::Ui, core: &Shared) {
+    use crate::widgets::form_row;
     let tr = wp_core::i18n::tr;
     let p = crate::theme::pal();
-    let (cf, has_key) = { let c = core.lock(); (wp_core::cloud::conf(&c), wp_core::cloud::has_key(&c)) };
-    let st = wp_core::cloud::status();
-    ui.add(egui::Label::new(RichText::new(tr("예배당 화면 · OBS 자막 · 무대 화면 · 휴대폰 리모컨 · 웹 편집기를 클라우드 주소에서 엽니다 (교회 밖에서도). 이 PC 는 밖으로 나가는 연결 하나만 열고, 포트나 방화벽은 바꾸지 않습니다.")).small().color(p.muted)).wrap());
-    ui.add(egui::Label::new(RichText::new(tr("켜면 지금 송출하는 화면 글(가사 · 성경 본문 · 공지)과 리모컨에 보이는 큐시트 순서 이름, 화면이 청한 그림 · 영상이 로그인한 사람만 들어오는 교회 클라우드로 갑니다. 끄면 아무것도 보내지 않습니다.")).small().color(p.muted)).wrap());
-    ui.add_space(4.0);
-    let mut en = cf.enabled;
-    if form_row(ui, "", |ui| ui.checkbox(&mut en, tr("이 PC 의 송출 화면을 클라우드로 (예배당 PC 만 켜기)"))).changed() {
-        changed(core, |d| d["enabled"] = json!(en));
-    }
-    let mut url = cf.url.clone();
+    let (url0, has_key) = {
+        let c = core.lock();
+        (c.settings.get()["cloud"]["url"].as_str().unwrap_or("").to_string(), wp_core::cloud::has_manual_key(&c))
+    };
+    let mut url = url0.clone();
     form_row(ui, &tr("클라우드 주소"), |ui| {
         let r = ui.add(egui::TextEdit::singleline(&mut url).desired_width(300.0).hint_text("https://….workers.dev"));
-        if r.lost_focus() && url.trim() != cf.url {
+        if r.lost_focus() && url.trim() != url0 {
             let u = url.trim().trim_end_matches('/').to_string();
             ST.lock().msg = match wp_core::cloud::bridge_url(&u) { Ok(_) => String::new(), Err(e) => e };
             changed(core, |d| d["url"] = json!(u));
@@ -105,6 +110,31 @@ fn body(ui: &mut egui::Ui, core: &Shared) {
             c.emit(Ev::Ui);
         }
     }));
+    let msg = ST.lock().msg.clone();
+    if !msg.is_empty() {
+        ui.label(RichText::new(msg).small().color(p.muted));
+    }
+}
+
+/// 송출 화면 보내기 · 받을 것 · 상태 (웹 계정이든 수동 열쇠든 같음)
+pub fn send_section(ui: &mut egui::Ui, core: &Shared) {
+    use crate::widgets::{form_row, group_head};
+    let tr = wp_core::i18n::tr;
+    let p = crate::theme::pal();
+    let cf = {
+        let c = core.lock();
+        wp_core::cloud::conf(&c)
+    };
+    let st = wp_core::cloud::status();
+    ui.add(egui::Label::new(RichText::new(tr("예배당 화면 · OBS 자막 · 무대 화면 · 휴대폰 리모컨 · 웹 편집기를 클라우드 주소에서 엽니다 (교회 밖에서도). 이 PC 는 밖으로 나가는 연결 하나만 열고, 포트나 방화벽은 바꾸지 않습니다.")).small().color(p.muted)).wrap());
+    ui.add(egui::Label::new(RichText::new(tr("켜면 지금 송출하는 화면 글(가사 · 성경 본문 · 공지)과 리모컨에 보이는 큐시트 순서 이름, 화면이 청한 그림 · 영상이 로그인한 사람만 들어오는 교회 클라우드로 갑니다. 끄면 아무것도 보내지 않습니다.")).small().color(p.muted)).wrap());
+    ui.add_space(4.0);
+    let mut en = cf.enabled;
+    let r = form_row(ui, "", |ui| ui.checkbox(&mut en, tr("이 PC 의 송출 화면을 클라우드로 (예배당 PC 만 켜기)")));
+    crate::widgets::mark("cloud-send", r.rect);
+    if r.changed() {
+        changed(core, |d| d["enabled"] = json!(en));
+    }
     let (mut rm, mut ed) = (cf.remote, cf.editor);
     form_row(ui, &tr("받을 것"), |ui| ui.horizontal(|ui| {
         if ui.checkbox(&mut rm, tr("휴대폰 리모컨")).changed() {
@@ -114,11 +144,6 @@ fn body(ui: &mut egui::Ui, core: &Shared) {
             changed(core, |d| d["editor"] = json!(ed));
         }
     }));
-    let msg = ST.lock().msg.clone();
-    if !msg.is_empty() {
-        ui.label(RichText::new(msg).small().color(p.muted));
-    }
-    crate::cloudsync_ui::section(ui, core); // 2단계 B 자료 동기화
     group_head(ui, &tr("상태"));
     ui.horizontal(|ui| {
         let (mark, text) = match st.state.as_str() {

@@ -126,7 +126,7 @@ fn menus_all() -> Vec<Menu> {
             it("d:remote", "휴대폰 리모컨", ""),
             itd("d:phonecam", "휴대폰 카메라", "QR 로 연결", ""),
             itd("d:webedit", "웹 편집기", "다른 컴퓨터에서 큐시트 고치기", ""),
-            itd("d:cloud", "클라우드 연결", "교회 밖에서도 열기", ""), // 웹판 1단계 (wp_core::cloud)
+            itd("d:cloud", "웹 계정 · 클라우드", "로그인 · 교회 중계 큐", ""), // 설정 → 웹 계정 · 클라우드 분류 (webacct_ui, 사관님 결정 Q2)
             line(),
             it("d:trigger", "스트림덱 · 외부 단추", ""),
             itd("d:devices", "Companion · 장비", "X32 · PTZ", ""),

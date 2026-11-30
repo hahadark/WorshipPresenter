@@ -69,16 +69,43 @@ pub struct Conf {
 }
 
 pub fn conf(core: &Core) -> Conf {
-    let c = &core.settings.get()["cloud"];
+    let s = core.settings.get();
+    let c = &s["cloud"];
     // 화면에서 넣은 열쇠는 암호화(keyEnc). 평문 `key` 는 점검(격리한 자료 폴더)용으로만 읽는다 (ai.key 와 같은 규칙)
     let key = c["keyEnc"].as_str().filter(|x| !x.is_empty()).and_then(crate::dpapi::decrypt).or_else(|| c["key"].as_str().map(String::from)).unwrap_or_default().trim().to_string();
+    let mut url = c["url"].as_str().unwrap_or("").trim().trim_end_matches('/').to_string();
+    let mut key = key;
+    // 웹 계정(설치판 로그인, webacct): 고른 교회 + 보관함의 PC 열쇠로 — 수동 열쇠 자리를 대신한다 (source = account)
+    if source_of(s, !key.is_empty()) == "account"
+        && let Some(a) = crate::webacct::current(s).filter(|a| crate::webacct::can_send(&a.role))
+    {
+        url = a.url;
+        key = a.bearer;
+    }
     Conf {
         enabled: c["enabled"].as_bool().unwrap_or(false),
-        url: c["url"].as_str().unwrap_or("").trim().trim_end_matches('/').to_string(),
+        url,
         key,
         remote: c["remote"].as_bool().unwrap_or(true),
         editor: c["editor"].as_bool().unwrap_or(true),
     }
+}
+
+/// 연결 열쇠를 어디서: 'account'(웹 계정 로그인) · 'manual'(고급에 손으로 넣은 '교회.열쇠').
+/// 정하지 않았으면 손으로 넣은 열쇠가 있을 때 manual (예전 값 그대로 — 사관님 결정 Q8), 없으면 account
+pub fn source_of(s: &Value, has_manual_key: bool) -> &'static str {
+    match s["cloud"]["source"].as_str() {
+        Some("manual") => "manual",
+        Some("account") => "account",
+        _ if has_manual_key => "manual",
+        _ => "account",
+    }
+}
+
+/// 손으로 넣은 열쇠가 있나 (웹 계정과 따로)
+pub fn has_manual_key(core: &Core) -> bool {
+    let c = &core.settings.get()["cloud"];
+    c["keyEnc"].as_str().is_some_and(|x| !x.is_empty()) || c["key"].as_str().is_some_and(|x| !x.trim().is_empty())
 }
 
 /// 연결 열쇠 넣기 (None = 그대로, Some("") = 지우기). 열쇠는 화면 · 로그 · /api/state 에 내보내지 않는다
