@@ -20,6 +20,11 @@ pub struct TrackC {
     pub scenes: crate::scene_ui::SceneUi,
 }
 
+/// 메뉴 항목 하나를 코드에서 열기 (단추 줄의 '구성 편집…' 등)
+pub(crate) fn open_menu_id(app: &mut App, id: &str) {
+    handle_menu(app, id);
+}
+
 /// 메뉴에서 고른 트랙 C 항목
 pub fn handle_menu(app: &mut App, id: &str) {
     match id {
@@ -32,6 +37,9 @@ pub fn handle_menu(app: &mut App, id: &str) {
         "c:about" => app.tc.history.about_open = true,
         "c:slideedit" => app.tc.slideedit.open = true,
         "c:themes" => app.tc.themes.open = true,
+        "c:scenebar" => {
+            crate::scenebar_ui::handle_menu(id);
+        }
         "c:scenes" => {
             let id = app.core.lock().output_scene("overlay");
             app.tc.scenes.open_with(&id);

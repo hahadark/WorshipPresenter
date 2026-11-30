@@ -55,7 +55,7 @@ pub(crate) fn dry() -> bool {
 }
 
 pub fn handle_menu(id: &str) -> bool {
-    if crate::say_ui::handle_menu(id) || crate::recap_ui::handle_menu(id) || crate::lyricsfix_ui::handle_menu(id) || crate::listen_ui::handle_menu(id) || crate::sermon_ui::handle_menu(id) {
+    if crate::slidechat_ui::handle_menu(id) || crate::say_ui::handle_menu(id) || crate::recap_ui::handle_menu(id) || crate::lyricsfix_ui::handle_menu(id) || crate::listen_ui::handle_menu(id) || crate::sermon_ui::handle_menu(id) {
         return true;
     }
     if dry() {
@@ -91,6 +91,11 @@ pub fn ready(app: &App, feature: &str) -> bool {
     drop(c);
     ST.lock().consent = Some(feature.to_string());
     false
+}
+
+/// 동의 창 띄우기 (키 검사 없이 — AI 채팅은 구독 CLI 로도 가므로)
+pub fn ask_consent(feature: &str) {
+    ST.lock().consent = Some(feature.to_string());
 }
 
 /// 방금 이 기능에 동의했나 (한 번만 true)
@@ -159,7 +164,12 @@ fn consent_win(app: &mut App, ctx: &egui::Context) {
         ui.label(RichText::new(tr(wp_core::aihelp::feature_name(&feature))).strong());
         ui.add_space(4.0);
         ui.label(tr_args("이 기능은 {1} 을(를) AI 제공자에게 보냅니다.", &[&tr(wp_core::aihelp::feature_what(&feature))]));
-        ui.label(tr_args("보내는 곳: {1} (모델 {2})", &[&cfg.host(), &cfg.model()]));
+        if feature == "slidechat" {
+            let sc = app.core.lock().slidechat_cfg();
+            ui.label(tr_args("보내는 곳: Google (Gemini 구독, Antigravity CLI · 모델 {1}). 구독 한도 · CLI 없음 · 로그인 안 됨일 때만 오픈라우터 (모델 {2})", &[&sc.agy_model, &sc.api_model]));
+        } else {
+            ui.label(tr_args("보내는 곳: {1} (모델 {2})", &[&cfg.host(), &cfg.model()]));
+        }
         ui.add_space(4.0);
         ui.label(RichText::new(tr("· 음성은 PC 밖으로 보내지 않습니다 (음성 인식은 이 PC 안에서 합니다).\n· 보낸 글은 그 제공자의 약관에 따라 처리됩니다. 개인 정보(이름·연락처)가 든 글은 보내기 전에 지우세요.\n· 요금은 쓴 만큼 그 제공자 계정에서 나갑니다.\n· 동의는 AI → AI 설정에서 언제든지 끌 수 있습니다.")).small());
         ui.add_space(8.0);
@@ -235,6 +245,7 @@ fn settings_win(app: &mut App, ctx: &egui::Context) {
             core.lock().notify(tr("AI 설정을 저장했습니다."), "ok");
         }
         ui.label(RichText::new(tr_args("지금: {1} · {2}", &[&cfg.host(), &cfg.model()])).small());
+        slidechat_settings(ui, &core);
         crate::widgets::group_head(ui, &tr("글을 밖으로 보내도 된다고 동의한 기능"));
         for (f, name, what) in wp_core::aihelp::FEATURES {
             let mut on = core.lock().ai_consented(f);
@@ -246,6 +257,56 @@ fn settings_win(app: &mut App, ctx: &egui::Context) {
     if !open {
         st.settings.open = false;
     }
+}
+
+/// AI 설정 → 'AI 채팅 (슬라이드 고치기) 연결': 구독(agy) 상태 · 모델 · 오픈라우터로 넘어가기
+fn slidechat_settings(ui: &mut egui::Ui, core: &wp_core::core::Shared) {
+    use wp_core::agycli;
+    let p = crate::theme::pal();
+    crate::widgets::group_head(ui, &tr("AI 채팅 (슬라이드 고치기) 연결"));
+    // agy 찾기 · 버전은 한 번만 (창을 열 때마다 실행하지 않게)
+    static FOUND: once_cell::sync::Lazy<parking_lot::Mutex<Option<Option<(String, String)>>>> = once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(None));
+    let found = FOUND.lock().get_or_insert_with(|| agycli::find().map(|p| (p.display().to_string(), agycli::version(&p).unwrap_or_default()))).clone();
+    match &found {
+        Some((path, ver)) => ui.label(RichText::new(tr_args("Antigravity CLI: {1} {2}", &[path, ver])).small().color(p.ok_text)),
+        None => ui.label(RichText::new(tr("Antigravity CLI 를 찾지 못했습니다 — 오픈라우터로 갑니다. (설치: antigravity.google 에서 CLI 를 받고 agy 로 한 번 로그인)")).small().color(p.muted)),
+    };
+    let cfg = core.lock().slidechat_cfg();
+    let set = |k: &str, v: serde_json::Value| {
+        let k = k.to_string();
+        core.lock().settings.update(|d| {
+            if !d["ai"].is_object() {
+                d["ai"] = serde_json::json!({});
+            }
+            if !d["ai"]["slidechat"].is_object() {
+                d["ai"]["slidechat"] = serde_json::json!({});
+            }
+            d["ai"]["slidechat"][k] = v;
+        });
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr("먼저 쓰는 곳"));
+        if ui.add(Btn::new(tr("Gemini 구독 (agy)")).size(Size::Sm).selected(cfg.engine == "agy")).clicked() {
+            set("engine", serde_json::json!("agy"));
+        }
+        if ui.add(Btn::new(tr("오픈라우터만")).size(Size::Sm).selected(cfg.engine == "api")).clicked() {
+            set("engine", serde_json::json!("api"));
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr("구독 모델"));
+        for (m, name) in agycli::MODELS {
+            if ui.add(Btn::new(name).size(Size::Sm).selected(cfg.agy_model == m)).clicked() {
+                set("agyModel", serde_json::json!(m));
+            }
+        }
+    });
+    let mut fb = cfg.fallback;
+    if ui.checkbox(&mut fb, tr_args("구독 한도 · CLI 없음 · 로그인 안 됨일 때만 오픈라우터로 ({1})", &[&cfg.api_model])).changed() {
+        set("fallback", serde_json::json!(fb));
+    }
+    ui.label(RichText::new(if cfg.api_ready() { tr("오픈라우터 키: 있음 (위 '키' 와 같은 키, 주소가 오픈라우터일 때만)") } else { tr("오픈라우터 키가 없습니다. 넘어가지 않고 안내만 합니다.") }).small().color(p.muted));
+    ui.label(RichText::new(tr("느리기만 할 때(40초)는 저절로 넘기지 않고 [다시] · [이번만 오픈라우터로] 를 띄웁니다. Gemini API 직접 · ChatGPT 는 쓰지 않습니다.")).small().color(p.muted));
 }
 
 // ---------------- 예배 전 큐시트 점검 ----------------

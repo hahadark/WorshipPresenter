@@ -24,7 +24,17 @@
   "messages": "회중 메시지 (유아실 호출 · 차량 이동)",
   "printCue": "큐시트 인쇄",
   "toggleViewers": "뷰어 보기: 둘 다 · 송출 중만 바꾸기",
-  "basketAdd": "바구니에 담기 (지금 고른 슬라이드 · 순서)"
+  "basketAdd": "바구니에 담기 (지금 고른 슬라이드 · 순서)",
+  "sceneSlot1": "화면 구성 단추 1 (다음 구성에 올리기)",
+  "sceneSlot2": "화면 구성 단추 2 (다음 구성에 올리기)",
+  "sceneSlot3": "화면 구성 단추 3 (다음 구성에 올리기)",
+  "sceneSlot4": "화면 구성 단추 4 (다음 구성에 올리기)",
+  "sceneSlot5": "화면 구성 단추 5 (다음 구성에 올리기)",
+  "sceneSlot6": "화면 구성 단추 6 (다음 구성에 올리기)",
+  "sceneSlot7": "화면 구성 단추 7 (다음 구성에 올리기)",
+  "sceneSlot8": "화면 구성 단추 8 (다음 구성에 올리기)",
+  "sceneSlot9": "화면 구성 단추 9 (다음 구성에 올리기)",
+  "sceneTake": "화면 구성 전환 (올려 둔 다음 구성 내보내기)"
  },
  "defaults": {
   "focusSearch": "Ctrl+K",
@@ -51,6 +61,16 @@
   "messages": "Ctrl+M",
   "printCue": "Ctrl+P",
   "toggleViewers": "Ctrl+Shift+L",
-  "basketAdd": "Ctrl+Shift+B"
+  "basketAdd": "Ctrl+Shift+B",
+  "sceneSlot1": "Ctrl+1",
+  "sceneSlot2": "Ctrl+2",
+  "sceneSlot3": "Ctrl+3",
+  "sceneSlot4": "Ctrl+4",
+  "sceneSlot5": "Ctrl+5",
+  "sceneSlot6": "Ctrl+6",
+  "sceneSlot7": "Ctrl+7",
+  "sceneSlot8": "Ctrl+8",
+  "sceneSlot9": "Ctrl+9",
+  "sceneTake": "Shift+F9"
  }
 }

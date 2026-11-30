@@ -27,6 +27,8 @@ mod parity_shot; // 점검용 --parity: 조작 화면 그림 ↔ 웹 출력 비�
 mod lyricsfix_ui; // 가사 자동 정리 (절·후렴·브리지 · 전후 비교)
 mod recap_ui; // 예배 후 정리
 mod say_ui; // 말로 시키기
+mod scenebar_ui; // 화면 구성 단추 줄 (OBS 장면처럼, Ctrl+1~9 · Shift+F9)
+mod slidechat_ui; // 인스펙터 'AI' 탭: AI 채팅으로 슬라이드 고치기
 mod listen_ui; // 음성 인식: 설교 구절 따라가기 · 방송 자막
 mod sermon_ui; // 설교 원고 → 슬라이드 묶음
 mod ai_ui;

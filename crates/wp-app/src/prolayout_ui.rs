@@ -30,6 +30,8 @@ pub(crate) enum InsTab {
     Media,
     /// 소스 목록 (무엇이 있고 어디에 나가는지)
     Sources,
+    /// AI 채팅으로 슬라이드 고치기 (slidechat_ui)
+    Ai,
 }
 
 /// 판 머리 띠 (.ph: 높이 30 · head 바탕 · 아래 edge 선 · 굵은 제목 + 흐린 부제). 오른쪽 칸은 `right` 가 채운다
@@ -145,7 +147,10 @@ impl App {
                     self.pro_side(ui, s, acts);
                 });
         }
-        // ---- 오른쪽: 인스펙터
+        // ---- 오른쪽: 인스펙터 (메뉴 'AI 채팅으로 슬라이드 고치기' 면 접혀 있어도 편다)
+        if crate::slidechat_ui::wants_open() && !self.pro_inspector_visible() {
+            self.pro_toggle_inspector();
+        }
         if self.pro_inspector_visible() {
             let def = (w * 0.185).clamp(250.0, 330.0);
             egui::Panel::right("pro-inspector")
@@ -216,13 +221,18 @@ impl App {
             Some("sources") => InsTab::Sources,
             Some("stage") => InsTab::Stage,
             Some("media") => InsTab::Media,
+            Some("ai") => InsTab::Ai,
             _ => InsTab::Text,
         };
         let mut tab = ui.data(|d| d.get_temp::<InsTab>(id)).unwrap_or(first);
+        // 메뉴 AI → 'AI 채팅으로 슬라이드 고치기'
+        if crate::slidechat_ui::take_open() {
+            tab = InsTab::Ai;
+        }
         widgets::mark("pro-ins-head", Rect::from_min_size(ui.cursor().min, Vec2::new(ui.available_width(), theme::HEAD_H)));
         pane_head(ui, &tr("인스펙터"), "", |ui| {
-            let (a, b, c, d) = (tr("글자"), tr("무대"), tr("미디어"), tr("소스"));
-            let r = widgets::segmented_with(ui, &mut tab, &[(InsTab::Text, a.as_str()), (InsTab::Stage, b.as_str()), (InsTab::Media, c.as_str()), (InsTab::Sources, d.as_str())], widgets::SegStyle::TINY);
+            let (a, b, c, d, e) = (tr("글자"), tr("무대"), tr("미디어"), tr("소스"), tr("AI"));
+            let r = widgets::segmented_with(ui, &mut tab, &[(InsTab::Text, a.as_str()), (InsTab::Stage, b.as_str()), (InsTab::Media, c.as_str()), (InsTab::Sources, d.as_str()), (InsTab::Ai, e.as_str())], widgets::SegStyle::TINY);
             widgets::mark("pro-ins-tabs", r.rect);
         });
         ui.data_mut(|d| d.insert_temp(id, tab));
@@ -265,6 +275,7 @@ impl App {
             InsTab::Sources => {
                 egui::ScrollArea::vertical().id_salt("pro-sources").auto_shrink([false, false]).show(ui, |ui| self.sources_panel(ui));
             }
+            InsTab::Ai => self.slidechat_panel(ui),
             InsTab::Media => {
                 egui::ScrollArea::vertical().id_salt("pro-media").auto_shrink([false, false]).show(ui, |ui| {
                     self.media_panel(ui);
@@ -315,7 +326,13 @@ impl App {
                     self.pro_set_live_only(v);
                 }
                 widgets::mark("pro-view-head", Rect::from_min_size(top.min, Vec2::new(top.width(), theme::HEAD_H)));
-                let body = Rect::from_min_max(Pos2::new(top.left(), top.top() + theme::HEAD_H), top.max);
+                // 화면 구성 단추 줄 (OBS 장면처럼): 뷰어 바로 아래. 만든 구성이 없으면 0
+                let bar_h = crate::scenebar_ui::height(self).min((top.height() - theme::HEAD_H - 120.0).max(0.0));
+                let body = Rect::from_min_max(Pos2::new(top.left(), top.top() + theme::HEAD_H), Pos2::new(top.right(), top.bottom() - bar_h));
+                if bar_h > 0.0 {
+                    let br = Rect::from_min_max(Pos2::new(top.left(), body.bottom()), top.max);
+                    self.scene_bar_ui(ui, s, br);
+                }
                 let half = (body.width() - 1.0) / 2.0;
                 let left = Rect::from_min_size(body.min, Vec2::new(half, body.height()));
                 let right = Rect::from_min_max(Pos2::new(left.right() + 1.0, body.top()), body.max);
@@ -405,6 +422,13 @@ impl App {
                     self.deck_view(ui, &tr("LIVE"), s.live.as_ref().map(|l| &l.deck), true, s.live.as_ref(), s, acts);
                     if !direct {
                         self.next_strip(ui, s, acts);
+                    }
+                    // 화면 구성 단추 줄 (만든 구성이 있을 때만)
+                    let bar_h = crate::scenebar_ui::height(self);
+                    if bar_h > 0.0 {
+                        ui.add_space(6.0);
+                        let (br, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), bar_h), Sense::hover());
+                        self.scene_bar_ui(ui, s, br);
                     }
                 });
             });

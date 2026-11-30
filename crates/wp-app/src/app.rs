@@ -637,6 +637,15 @@ impl App {
         let mut on = |id: &str, def: &str| (!typing || crate::keys::safe_while_typing(&st, id, def)) && crate::keys::pressed(ctx, &st, id, def);
         if on("prevSlide", "F5") { acts.push(Act::Step(-1)) }
         if on("nextSlide", "F6") { acts.push(Act::Step(1)) }
+        // 화면 구성 단추 줄: Shift+F9 전환 (F9 보다 먼저 받는다 — F9 단축키가 Shift 를 무시하고 먹지 않게)
+        if on("sceneTake", crate::scenebar_ui::TAKE_KEY) { self.scene_take_ui() }
+        if !typing {
+            for n in 1..=wp_core::scenectl::BAR_MAX {
+                if crate::keys::pressed(ctx, &st, &format!("sceneSlot{n}"), &crate::scenebar_ui::slot_key(n)) {
+                    self.scene_slot_ui(n - 1);
+                }
+            }
+        }
         if on("sendPreview", "F9") { acts.push(Act::SendPreview) }
         if on("toggleClear", "F10") { acts.push(Act::ToggleClear) }
         if on("focusSearch", "Ctrl+K") { self.focus_search = true }
@@ -1937,6 +1946,16 @@ impl App {
             }
             if let Some(i) = std::env::args().position(|x| x == "--item").and_then(|i| std::env::args().nth(i + 1)).and_then(|x| x.parse().ok()) { self.sel = Some(i); acts.push(Act::PreviewItem(i)); }
             if send { acts.push(Act::SendPreview); }
+            // 점검용 --scene-stage N: 화면 구성 단추 줄의 N번째(1부터) 단추를 누른 것처럼 (Ctrl+N)
+            if let Some(n) = std::env::args().position(|x| x == "--scene-stage").and_then(|i| std::env::args().nth(i + 1)).and_then(|x| x.parse::<usize>().ok()) {
+                let r = self.core.lock().scene_bar_press(n.saturating_sub(1));
+                log::info!("점검: 구성 단추 {n} → {r:?}");
+            }
+            // 점검용 --chat "<말>": 인스펙터 AI 탭을 열고 그 말을 보낸다 (--item 으로 고른 순서가 대상)
+            if let Some(t) = std::env::args().position(|x| x == "--chat").and_then(|i| std::env::args().nth(i + 1)) {
+                crate::slidechat_ui::handle_menu("ai:slidechat");
+                crate::slidechat_ui::submit(self, &t);
+            }
             // 점검용 --outwin-open: 예배당 창(wp-output)을 작은 창으로 띄워 둔다 (밖에서 그 프로세스를 끊어 자동 다시 열기 확인 — tools/solid/robust.ps1)
             if std::env::args().any(|x| x == "--outwin-open") {
                 let port = self.core.lock().port;
@@ -2138,6 +2157,7 @@ impl App {
         self.trackb_windows(&ctx); // [트랙 B]
         crate::tools_ui::show(&ctx, &self.core); // [트랙 D]
         crate::ai_ui::show(self, &ctx); // AI 도우미 (설정 · 동의 · 예배 전 점검 …)
+        crate::scenebar_ui::settings_window(self, &ctx); // 화면 구성 단추 줄 설정
         crate::lyricsfix_ui::show(self, &ctx, &mut acts); // 가사 자동 정리
         crate::say_ui::show(self, &ctx, &mut acts); // 말로 시키기
         for id in crate::say_ui::take_pending() {
@@ -2184,6 +2204,7 @@ impl Drop for App {
     fn drop(&mut self) {
         self.out.close();
         crate::camscan::kill_all(); // 내가 띄운 카메라 도우미·미리보기 창만
+        wp_core::agycli::kill_running(); // AI 채팅이 띄운 agy 가 남아 있으면 묶음째 끝냄
         wp_core::sync::on_exit(&mut self.core.lock()); // [트랙 B] 끝날 때 동기화 파일 쓰기
         self.core.lock().flush();
     }
@@ -2216,6 +2237,9 @@ mod basket_ui_tests;
 #[cfg(test)]
 #[path = "viewers_tests.rs"]
 mod viewers_tests;
+#[cfg(test)]
+#[path = "chatscene_tests.rs"]
+mod chatscene_tests;
 #[cfg(test)]
 #[path = "auditd_tests.rs"]
 mod auditd_tests;

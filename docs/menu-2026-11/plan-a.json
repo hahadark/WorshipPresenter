@@ -225,6 +225,12 @@
         "key": ""
       },
       {
+        "id": "c:scenebar",
+        "label": "화면 구성 단추 줄…",
+        "desc": "OBS 장면처럼 · Ctrl+1~9",
+        "key": ""
+      },
+      {
         "id": "-",
         "label": "-",
         "desc": "",
@@ -483,6 +489,12 @@
         "id": "-",
         "label": "-",
         "desc": "",
+        "key": ""
+      },
+      {
+        "id": "ai:slidechat",
+        "label": "AI 채팅으로 슬라이드 고치기",
+        "desc": "인스펙터 AI 탭",
         "key": ""
       },
       {

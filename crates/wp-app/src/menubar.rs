@@ -99,6 +99,7 @@ pub fn menus() -> Vec<Menu> {
         Menu { label: "화면", items: vec![
             itd("d:output", "출력 설정", "예배당 화면 · 모니터 · OBS 숨김", ""),
             it("c:scenes", "화면 구성 편집…", ""),
+            itd("c:scenebar", "화면 구성 단추 줄…", "OBS 장면처럼 · Ctrl+1~9", ""),
             line(),
             dynsub("x:tpl-main", "예배당 화면 템플릿"),
             dynsub("x:tpl-overlay", "OBS 자막 템플릿"),
@@ -146,6 +147,7 @@ pub fn menus() -> Vec<Menu> {
             it("ai:lyrics", "가사 자동 정리", ""),
             it("ai:check", "예배 전 큐시트 점검", ""),
             line(),
+            itd("ai:slidechat", "AI 채팅으로 슬라이드 고치기", "인스펙터 AI 탭", ""),
             itd("ai:say", "말로 시키기", "찾기칸에 '>' 로도", ""),
             itd("ai:listen", "음성 인식", "구절 따라가기 · 실시간 자막", ""),
             line(),
@@ -281,6 +283,7 @@ pub fn icon_of(id: &str) -> Option<&'static str> {
         "c:obsfull" | "c:obspip" => "picture-in-picture-2",
         "d:output" | "x:output-toggle" => "monitor",
         "c:scenes" => "layout-grid",
+        "c:scenebar" => "layout-grid",
         "x:tpl-main" | "x:tpl-overlay" => "palette",
         "x:obs-url" => "copy",
         "b:songs" => "music",
@@ -300,6 +303,7 @@ pub fn icon_of(id: &str) -> Option<&'static str> {
         "ai:sermon" => "file-text",
         "ai:listen" => "mic",
         "ai:say" => "keyboard",
+        "ai:slidechat" => "sparkles",
         "ai:recap" => "history",
         "ai:lyrics" => "list-music",
         "ai:settings" => "settings",
@@ -676,7 +680,7 @@ mod layout_tests {
         assert!(dup.is_empty(), "두 자리에 있는 동작: {dup:?}");
         // 새로 생긴 것: 하위 메뉴 자리(동작 없음) · 파일 → 새 큐시트(2026-11-28, 큐시트 판 폴더 단추와 같은 동작)
         let added: Vec<&&str> = count.keys().filter(|id| !old.contains(**id)).collect();
-        assert_eq!(added, [&"b:newcue", &"d:cloud", &"v:lang"], "새로 생긴 항목 (d:cloud = 웹 계정 · 클라우드, 2.3.0 뒤)");
+        assert_eq!(added, [&"ai:slidechat", &"b:newcue", &"c:scenebar", &"d:cloud", &"v:lang"], "새로 생긴 항목 (d:cloud = 웹 계정 · 클라우드, 2.3.0 뒤 · 2026-11-30: AI 채팅 · 화면 구성 단추 줄)");
     }
 
     #[test]
@@ -698,7 +702,7 @@ mod layout_tests {
     fn shape_matches_the_proposal() {
         let list = menus();
         // 시안의 '줄 · 묶음(구분선 + 1)' (a.png 의 메뉴 이름 옆 숫자)
-        let want = [("파일", 9, 5), ("편집", 3, 2), ("보기", 4, 3), ("큐시트", 6, 3), ("화면", 9, 4), ("연결", 11, 4), ("송출", 9, 4), ("AI", 8, 4), ("도움말", 11, 4)];
+        let want = [("파일", 9, 5), ("편집", 3, 2), ("보기", 4, 3), ("큐시트", 6, 3), ("화면", 10, 4), ("연결", 11, 4), ("송출", 9, 4), ("AI", 9, 4), ("도움말", 11, 4)];
         for (m, (name, rows, groups)) in list.iter().zip(want) {
             assert_eq!(m.label, name);
             let seps = m.items.iter().filter(|i| i.id == "-").count();
@@ -708,7 +712,7 @@ mod layout_tests {
             assert!(m.items.first().unwrap().id != "-" && m.items.last().unwrap().id != "-", "{name} 구분선 자리");
             assert!(!m.items.windows(2).any(|w| w[0].id == "-" && w[1].id == "-"), "{name} 구분선 둘");
         }
-        assert_eq!(list.iter().map(|m| m.items.iter().filter(|i| i.id != "-").count()).sum::<usize>(), 70, "메뉴 줄 합계 (+ 웹 계정 · 클라우드)");
+        assert_eq!(list.iter().map(|m| m.items.iter().filter(|i| i.id != "-").count()).sum::<usize>(), 72, "메뉴 줄 합계 (+ 웹 계정 · 클라우드 · AI 채팅 · 화면 구성 단추 줄)");
         // 하위 메뉴: 지금 있던 3개 + 언어, 모두 한 단계
         let subs: Vec<&Item> = list.iter().flat_map(|m| &m.items).filter(|i| !matches!(i.sub, Sub::No)).collect();
         assert_eq!(subs.iter().map(|i| i.id).collect::<Vec<_>>(), ["v:lang", "x:tpl-main", "x:tpl-overlay", "x:obs-url"]);

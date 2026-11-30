@@ -606,7 +606,17 @@
   "messages": "Ctrl+M",
   "printCue": "Ctrl+P",
   "toggleViewers": "Ctrl+Shift+L",
-  "basketAdd": "Ctrl+Shift+B"
+  "basketAdd": "Ctrl+Shift+B",
+  "sceneTake": "Shift+F9",
+  "sceneSlot1": "Ctrl+1",
+  "sceneSlot2": "Ctrl+2",
+  "sceneSlot3": "Ctrl+3",
+  "sceneSlot4": "Ctrl+4",
+  "sceneSlot5": "Ctrl+5",
+  "sceneSlot6": "Ctrl+6",
+  "sceneSlot7": "Ctrl+7",
+  "sceneSlot8": "Ctrl+8",
+  "sceneSlot9": "Ctrl+9"
  },
  "globalShortcuts": false,
  "reservedKeys": "",
