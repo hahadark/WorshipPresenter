@@ -321,10 +321,8 @@ fn entry_ui(ui: &mut egui::Ui, k: usize, e: &Entry, live_now: Option<usize>, act
     // 내 말 (오른쪽 정렬 말풍선 대신 흐린 바탕 한 줄 — 좁은 인스펙터에서 읽기 쉽게)
     egui::Frame::new().fill(theme::mix(p.panel2, 60.0, p.panel)).corner_radius(theme::cr(theme::Rad::Sm)).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.add(egui::Label::new(RichText::new(&e.say).color(p.text)).wrap());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| ui.label(theme::rich(&e.at, 10.5, Weight::Regular, p.muted)));
-        });
+        ui.add(egui::Label::new(RichText::new(&e.say).color(p.text)).wrap());
+        ui.label(theme::rich(&e.at, 10.0, Weight::Regular, p.muted));
     });
     ui.add_space(4.0);
     let frame = egui::Frame::new().stroke(Stroke::new(1.0, p.line)).corner_radius(theme::cr(theme::Rad::Sm)).inner_margin(egui::Margin::symmetric(9, 7));

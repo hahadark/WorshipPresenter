@@ -1282,6 +1282,7 @@ mod live {
                 Err(e) => println!("[{}] 실패 {say} — {e:?}", k + 1),
             }
         }
+        agycli::wait_cleanups(std::time::Duration::from_secs(10));
         let avg = if secs.is_empty() { 0.0 } else { secs.iter().sum::<f64>() / secs.len() as f64 };
         println!("합계 {good}/{} · 평균 {avg:.1}초 · 가장 늦음 {:.1}초", secs.len(), secs.iter().cloned().fold(0.0, f64::max));
     }

@@ -37,7 +37,7 @@
 **연결** (AI → AI 설정 → 'AI 채팅 (슬라이드 고치기) 연결', 설정 `ai.slidechat {engine, agyModel, apiModel, fallback, timeoutSec}`):
 - 먼저 Antigravity CLI(`agy`, Gemini 구독) — 기본 모델 `gemini-4-hydrogen-low`, `gemini-3.8-flash-low` 로 바꿀 수 있음. `%LOCALAPPDATA%\agy\bin\agy.exe` 또는 PATH.
   빈 임시 폴더 · 창 없이 · `--json-schema`(답 모양 고정) · `--input-format stream-json`(말을 표준 입력으로, `{"event":"user","message":{"content":…}}`) · `--print-timeout`.
-  끝나면 **그 대화 id 만** `agy conversations clean -y <id>` (UUID 모양이 아니면 부르지 않음). `--dangerously-skip-permissions` 는 쓰지 않는다. 프로그램을 끌 때 남은 agy 는 묶음째 끝낸다.
+  끝나면 **그 대화 id 만** `agy conversations clean -y <id>` (UUID 모양이 아니면 부르지 않음, 따로 도는 스레드에서 약 0.4초 — 프로그램을 끌 때 끝나기를 3초까지 기다림). `--dangerously-skip-permissions` 는 쓰지 않는다. 프로그램을 끌 때 남은 agy 는 묶음째 끝낸다.
 - 구독 한도 · CLI 없음 · 로그인 안 됨일 때만 오픈라우터(`google/gemini-3.5-flash-lite`, 도구 호출 strict). AI 설정의 키 · 주소가 오픈라우터일 때만 (DeepSeek · OpenAI 키로는 보내지 않음).
   카드에 한 줄 알림. 느리기만 할 때(40초)는 넘기지 않고 [다시] · [이번만 오픈라우터로].
 - 처음 쓸 때 동의 창 (`aiConsent.slidechat`, 저작권 가사가 Google 또는 오픈라우터로 감을 알림).
@@ -54,7 +54,8 @@
 | 화면 합성 시험 | chatscene_tests 3 — 구성이 없으면 줄 없음 · Ctrl+2 올리기 · Shift+F9 전환이 F9 송출로 먹지 않음 · 글 쓰는 중 Ctrl+3 안 들음 · 접기 · AI 탭 Enter → 카드 → [큐시트에만 적용] → LIVE 그대로 · 검사기 거절 · 되돌리기 · 큐시트 일 넘기기 |
 | 실제 웹 출력 | `node tools/scenes/e2e-bar.js --exe target\debug\wp-app.exe --out <폴더> --fake-cam` 13개: 올리는 동안 151프레임 방송 그대로, [전환] 동안 152프레임 같은 video 요소 · 재생 계속, 옮겨 가기 0.38초, 다음 순서에서 원래대로, 페이지 다시 열지 않음 |
 | 오픈라우터 실제 8문장 | 8/8 (5번은 AI 가 없는 낱말 '평안' 을 바꾸려 했고 검사기가 막음), 평균 1.1초, 한 번 약 0.6~0.8원 |
-| agy 실제 8문장 | 아래 '구독 실측' |
+| agy(Gemini 구독) 실제 8문장 | 8/8 (2026-12-01 01시, gemini-4-hydrogen-low, stream-json 표준 입력 + --json-schema), 평균 9.0초 · 가장 늦음 11.0초. 5번은 AI 가 처음부터 되물음. 8번 모두 그 대화만 지워짐 (다른 대화 그대로) |
+| 실제 앱 캡처 | 오픈라우터 카드(1.3초 · 약 0.7원) · agy 송출 중 카드(9.9초, [큐시트에만 적용]) · 단추 줄(다음 구성 · [전환]) |
 
 실제 AI 점검: `WP_SLIDECHAT_LIVE=agy cargo test -p wp-core --lib -- --ignored slidechat_live --nocapture` (`=api` 면 `OPENROUTER_API_KEY` 필요).
 점검 인자: `--chat "<말>"`(AI 탭을 열고 보냄, `--item N` 이 대상) · `--scene-stage N`(단추 N 누름) · `--ins-tab ai`.

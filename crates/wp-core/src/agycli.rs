@@ -167,6 +167,7 @@ pub fn kill_running() {
     if pid != 0 {
         kill_tree(pid);
     }
+    wait_cleanups(Duration::from_secs(3));
 }
 
 fn spawn_line_reader<R: Read + Send + 'static>(reader: R) -> mpsc::Receiver<String> {
@@ -273,13 +274,32 @@ pub fn is_conversation_id(id: &str) -> bool {
     id.len() == 36 && id.chars().enumerate().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_hexdigit() })
 }
 
-/// 그 대화 하나만 지운다 (따로 도는 스레드에서, 답을 기다리게 하지 않음)
+/// 지우는 중인 대화 수 (프로그램을 끌 때 기다림)
+static CLEANING: AtomicU32 = AtomicU32::new(0);
+
+/// 대화 지우기가 끝나기를 기다린다 (최대 timeout). 프로그램을 끌 때 · 실제 점검 끝에
+pub fn wait_cleanups(timeout: Duration) {
+    let t0 = Instant::now();
+    while CLEANING.load(Ordering::SeqCst) > 0 && t0.elapsed() < timeout {
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// 그 대화 하나만 지운다 (따로 도는 스레드에서, 답을 기다리게 하지 않음 — 약 0.4초)
 pub fn clean_conversation(path: &Path, id: &str) {
     if !is_conversation_id(id) {
         return;
     }
     let (path, id) = (path.to_path_buf(), id.to_string());
+    CLEANING.fetch_add(1, Ordering::SeqCst);
     thread::spawn(move || {
+        struct Done;
+        impl Drop for Done {
+            fn drop(&mut self) {
+                CLEANING.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let _done = Done;
         let mut cmd = new_command(&path);
         cmd.arg("conversations").arg("clean").arg("-y").arg(&id);
         match run_collect(cmd, None, 20, &AtomicBool::new(false)) {
