@@ -148,22 +148,85 @@ pub struct SceneOnce {
     pub map: std::collections::HashMap<String, String>,
     /// 고를 때 송출 중이던 순서의 열쇠
     pub key: String,
+    /// '고정' 으로 바꾼 출력 — 다른 순서로 넘어가도 남는다 (단추 줄의 '고정' 을 끄면 풀림, 저장 안 함)
+    pub pinned: std::collections::HashSet<String>,
+}
+
+impl SceneOnce {
+    /// 다른 순서로 넘어갔을 때: 고정한 것만 남기고 열쇠를 지금 순서로
+    fn keep_pinned(&mut self, key: String) {
+        let pinned = std::mem::take(&mut self.pinned);
+        self.map.retain(|o, _| pinned.contains(o));
+        self.pinned = pinned;
+        self.key = key;
+    }
+}
+
+// ---------------- 화면 구성 단추 줄 (OBS 장면처럼, docs/scene-bar.md) ----------------
+
+/// 단추 줄 설정 (설정 `sceneBar`, 덧붙인 키 — 옛 판은 모른 채 둔다)
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneBar {
+    /// 단추 차례 = Ctrl+1~9 (구성 id · "full"). 설정에 없으면 '전체 화면' + 만든 구성 차례대로
+    pub ids: Vec<String>,
+    /// 바꿀 출력: "overlay"(방송, 기본) · "main" · 추가 출력 id · "all"
+    pub output: String,
+    /// 미리 보고 바꾸기: 누르면 '다음 구성' 에만 올리고 [전환] 으로 내보냄 (기본 켜짐)
+    pub studio: bool,
+    /// 고정: 바꾼 구성이 다음 순서에서도 남음 (기본 꺼짐)
+    pub pin: bool,
+    /// 줄 접기
+    pub folded: bool,
+}
+
+/// 단추 줄 최대 단추 수 (Ctrl+1~9)
+pub const BAR_MAX: usize = 9;
+
+pub fn scene_bar(settings: &Value) -> SceneBar {
+    let b = &settings["sceneBar"];
+    let exists = |id: &str| id == crate::scenes::FULL || crate::scenes::find_scene(settings, id).is_some();
+    let ids: Vec<String> = match b["ids"].as_array() {
+        Some(a) => a.iter().filter_map(|x| x.as_str()).filter(|id| exists(id)).map(String::from).take(BAR_MAX).collect(),
+        None => std::iter::once(crate::scenes::FULL.to_string()).chain(crate::scenes::user_scenes(settings).iter().filter_map(|s| s["id"].as_str().map(String::from))).take(BAR_MAX).collect(),
+    };
+    let output = b["output"].as_str().filter(|o| *o == "all" || crate::outputs::is_output(settings, o)).unwrap_or("overlay").to_string();
+    SceneBar { ids, output, studio: b["studio"].as_bool().unwrap_or(true), pin: b["pin"].as_bool().unwrap_or(false), folded: b["folded"].as_bool().unwrap_or(false) }
+}
+
+/// 단추 줄 설정 한 칸 저장 (ids · output · studio · pin · folded)
+pub fn set_scene_bar(settings: &mut Value, key: &str, v: Value) -> Result<()> {
+    if !matches!(key, "ids" | "output" | "studio" | "pin" | "folded") {
+        bail!("{}", crate::i18n::tr("모르는 단추 줄 설정입니다."));
+    }
+    if key == "output" {
+        let o = v.as_str().unwrap_or("");
+        if o != "all" && !crate::outputs::is_output(settings, o) {
+            bail!("{}", crate::i18n::tr("모르는 출력입니다."));
+        }
+    }
+    let v = if key == "ids" { json!(v.as_array().into_iter().flatten().filter_map(|x| x.as_str()).take(BAR_MAX).collect::<Vec<_>>()) } else { v };
+    if !settings["sceneBar"].is_object() {
+        settings["sceneBar"] = json!({});
+    }
+    settings["sceneBar"][key] = v;
+    Ok(())
 }
 
 impl Core {
-    /// '지금 한 번' 으로 고른 구성 (송출 중인 순서가 바뀌었으면 없음)
+    /// '지금 한 번' 으로 고른 구성 (송출 중인 순서가 바뀌었으면 없음 — '고정' 한 출력은 남음)
     pub fn scene_once_for(&self, output: &str) -> Option<String> {
         let o = &self.b.scene_once;
-        if o.map.is_empty() || o.key != live_key(self) {
+        if o.map.is_empty() || (o.key != live_key(self) && !o.pinned.contains(output)) {
             return None;
         }
         o.map.get(output).filter(|id| id.as_str() == crate::scenes::FULL || crate::scenes::find_scene(self.settings.get(), id).is_some()).cloned()
     }
 
-    /// 송출한 뒤 (send_deck): 다른 순서로 넘어갔으면 '지금 한 번' 을 지운다
+    /// 송출한 뒤 (send_deck): 다른 순서로 넘어갔으면 '지금 한 번' 을 지운다 ('고정' 한 출력은 남김)
     pub fn scene_once_after_send(&mut self) {
-        if !self.b.scene_once.map.is_empty() && self.b.scene_once.key != live_key(self) {
-            self.b.scene_once = SceneOnce::default();
+        let key = live_key(self);
+        if !self.b.scene_once.map.is_empty() && self.b.scene_once.key != key {
+            self.b.scene_once.keep_pinned(key);
         }
     }
 
@@ -207,15 +270,111 @@ impl Core {
         } else {
             let key = live_key(self);
             if self.b.scene_once.key != key {
-                self.b.scene_once = SceneOnce { map: Default::default(), key };
+                self.b.scene_once.keep_pinned(key);
             }
             for o in &outs {
                 self.b.scene_once.map.insert(o.clone(), sid.clone());
+                self.b.scene_once.pinned.remove(o);
             }
         }
         self.emit(Ev::Live);
         self.emit(Ev::Ui);
         Ok(sid)
+    }
+
+    /// 구성 id · 이름 → 구성 id (없으면 오류). trigger_scene 과 같은 규칙
+    pub fn resolve_scene_id(&self, id: &str) -> Result<String> {
+        let s = self.settings.get();
+        let id = id.trim();
+        if id.is_empty() || id == crate::scenes::FULL {
+            return Ok(crate::scenes::FULL.to_string());
+        }
+        if crate::scenes::find_scene(s, id).is_some() {
+            return Ok(id.to_string());
+        }
+        crate::scenes::user_scenes(s)
+            .into_iter()
+            .find(|x| x["name"].as_str().is_some_and(|n| n.trim().eq_ignore_ascii_case(id)))
+            .and_then(|x| x["id"].as_str().map(String::from))
+            .ok_or_else(|| anyhow::anyhow!("{}", crate::i18n::tr("화면 구성을 찾을 수 없습니다.")))
+    }
+
+    /// '다음 구성' 에 올리기 (미리 보고 바꾸기): 저장하지 않고 출력에도 아무 일 없음 — [전환] 을 눌러야 나간다
+    pub fn scene_stage(&mut self, output: &str, id: &str) -> Result<String> {
+        let sid = self.resolve_scene_id(id)?;
+        if output != "all" && !crate::outputs::is_output(self.settings.get(), output) {
+            bail!("{}", crate::i18n::tr("모르는 출력입니다."));
+        }
+        self.b.scene_stage = Some((output.to_string(), sid.clone()));
+        self.emit(Ev::Ui);
+        Ok(sid)
+    }
+
+    /// 올려 둔 '다음 구성' 내리기
+    pub fn scene_unstage(&mut self) {
+        if self.b.scene_stage.take().is_some() {
+            self.emit(Ev::Ui);
+        }
+    }
+
+    /// [전환] (Shift+F9): 올려 둔 '다음 구성' 을 출력에 내보낸다. output 이 주어지면 그 출력에 올린 것만.
+    /// 단추 줄의 '고정' 이 켜져 있으면 다음 순서에서도 남는다. 반환: (출력, 구성 id)
+    pub fn scene_take(&mut self, output: Option<&str>) -> Result<(String, String)> {
+        let Some((o, id)) = self.b.scene_stage.clone() else {
+            bail!("{}", crate::i18n::tr("올려 둔 다음 구성이 없습니다."));
+        };
+        if output.is_some_and(|x| x != o) {
+            bail!("{}", crate::i18n::tr("그 출력에 올려 둔 다음 구성이 없습니다."));
+        }
+        self.b.scene_stage = None;
+        let pin = scene_bar(self.settings.get()).pin;
+        self.scene_switch(&o, &id, pin)?;
+        Ok((o, id))
+    }
+
+    /// 바로 바꾸기 (단추 줄 · 미리 보고 바꾸기를 끈 때): '지금 한 번', pin 이면 고정
+    pub fn scene_switch(&mut self, output: &str, id: &str, pin: bool) -> Result<String> {
+        let sid = self.trigger_scene(output, id, false)?;
+        if pin {
+            let outs: Vec<String> = if output == "all" { crate::outputs::all_ids(self.settings.get()) } else { vec![output.to_string()] };
+            self.b.scene_once.pinned.extend(outs);
+        }
+        Ok(sid)
+    }
+
+    /// 단추 줄의 n 번째 단추 (Ctrl+n, 0부터): 미리 보고 바꾸기면 다음 구성에, 아니면 바로
+    pub fn scene_bar_press(&mut self, slot: usize) -> Result<String> {
+        let bar = scene_bar(self.settings.get());
+        let Some(id) = bar.ids.get(slot).cloned() else {
+            bail!("{}", crate::i18n::tr_args("단추 줄에 {1}번 구성이 없습니다.", &[&(slot + 1)]));
+        };
+        if bar.studio {
+            self.scene_stage(&bar.output, &id)
+        } else {
+            self.scene_switch(&bar.output, &id, bar.pin)
+        }
+    }
+
+    /// 단추 줄 설정 저장. '고정' 을 끄면 고정해 둔 구성도 바로 풀린다
+    pub fn set_scene_bar(&mut self, key: &str, v: Value) -> Result<()> {
+        let unpin = key == "pin" && v == json!(false);
+        let mut out = Ok(());
+        self.settings.update(|d| out = set_scene_bar(d, key, v));
+        out?;
+        if unpin && !self.b.scene_once.pinned.is_empty() {
+            // 고정해 둔 구성은 바로 풀린다 (순서마다 정한 구성 · 출력 기본으로 돌아감)
+            for o in std::mem::take(&mut self.b.scene_once.pinned) {
+                self.b.scene_once.map.remove(&o);
+            }
+            self.emit(Ev::Live);
+        }
+        self.emit(Ev::Ui);
+        Ok(())
+    }
+
+    /// 지금 이 출력에 고정해 둔 구성이 있나 (단추 줄 머리 자물쇠 표시)
+    pub fn scene_pinned(&self, output: &str) -> bool {
+        self.b.scene_once.pinned.contains(output) && self.b.scene_once.map.contains_key(output)
     }
 
     /// '지금 한 번' 지정 풀기 (출력 하나 또는 "all")
@@ -373,5 +532,127 @@ mod tests {
         assert_eq!(normalize_action(&json!({ "overlay": "sc-a", "bad key!": "x", "main": 3 })), Some(json!({ "overlay": "sc-a" })));
         assert_eq!(normalize_action(&json!({})), None);
         assert_eq!(normalize_action(&json!("x")), None);
+    }
+}
+
+/// 화면 구성 단추 줄 (OBS 장면처럼): 미리 보고 [전환] · 고정 · Ctrl+1~9 차례 · 외부 단추 stage/scene-take
+#[cfg(test)]
+mod bar_tests {
+    use super::*;
+
+    fn core() -> Core {
+        let dir = std::env::temp_dir().join(format!("wp-scenebar-{}", crate::util::short_id("t")));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("bible.db"), b"").unwrap();
+        let mut c = Core::open(dir.clone(), dir, None).unwrap();
+        c.save_scene(&json!({ "id": "sc-cam", "name": "카메라 + 아래 자막", "layers": [{ "source": "camera:c1" }, { "source": "live", "tpl": "overlay" }] })).unwrap();
+        c.save_scene(&json!({ "id": "sc-pip", "name": "가사 + 구석 카메라", "layers": [{ "source": "live" }, { "source": "camera:c1", "rect": [0.7, 0.05, 0.25, 0.25] }] })).unwrap();
+        c.new_cue("주일").unwrap();
+        for t in ["하나", "둘", "셋"] {
+            c.add_item(crate::core::new_item("title", t), None);
+        }
+        c
+    }
+    fn sid(c: &Core, o: &str) -> String {
+        c.output_payload(o)["scene"]["id"].as_str().unwrap_or("").to_string()
+    }
+    /// 이 동안 보낸 출력 다시 그리기(Ev::Live) 수 — SSE 로 나가는 것
+    fn live_events(rx: &mut tokio::sync::broadcast::Receiver<Ev>) -> usize {
+        let mut n = 0;
+        while let Ok(e) = rx.try_recv() {
+            if matches!(e, Ev::Live) {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn defaults_and_settings() {
+        let c = core();
+        let b = scene_bar(c.settings.get());
+        assert_eq!(b.ids, ["full", "sc-cam", "sc-pip"], "설정이 없으면 전체 화면 + 만든 구성 차례");
+        assert_eq!((b.output.as_str(), b.studio, b.pin, b.folded), ("overlay", true, false, false), "사관님 결정: 방송(OBS) · 미리 보고 [전환] · 고정 꺼짐");
+        let mut s = json!({});
+        crate::scenes::save_scene(&mut s, &json!({ "id": "sc-a", "name": "가", "layers": [{ "source": "live" }] })).unwrap();
+        set_scene_bar(&mut s, "ids", json!(["sc-a", "없는것", "full"])).unwrap();
+        assert_eq!(scene_bar(&s).ids, ["sc-a", "full"], "없는 구성은 빠짐");
+        assert!(set_scene_bar(&mut s, "output", json!("로비")).is_err());
+        assert!(set_scene_bar(&mut s, "nope", json!(1)).is_err());
+        set_scene_bar(&mut s, "output", json!("all")).unwrap();
+        assert_eq!(scene_bar(&s).output, "all");
+    }
+
+    /// 누르면 '다음 구성' 에만 — [전환] 전에는 출력 그대로 (Ev::Live 0), 전환하면 그 출력만, 다음 순서에서 원래대로
+    #[test]
+    fn stage_then_take() {
+        let mut c = core();
+        assert!(c.send_item(0));
+        let mut rx = c.tx.subscribe();
+        assert_eq!(c.scene_bar_press(2).unwrap(), "sc-pip"); // Ctrl+3
+        assert_eq!(c.b.scene_stage, Some(("overlay".into(), "sc-pip".into())));
+        assert_eq!(sid(&c, "overlay"), "full", "올리기만 — 출력 그대로");
+        assert_eq!(live_events(&mut rx), 0, "[전환] 전에는 출력(SSE)에 아무 일 없음");
+        assert!(c.scene_bar_press(7).is_err(), "단추 줄에 없는 차례");
+        let (o, id) = c.scene_take(None).unwrap(); // Shift+F9
+        assert_eq!((o.as_str(), id.as_str()), ("overlay", "sc-pip"));
+        assert_eq!((sid(&c, "overlay"), sid(&c, "main")), ("sc-pip".into(), "full".into()), "방송(OBS)만 바뀜");
+        assert!(live_events(&mut rx) >= 1);
+        assert!(c.b.scene_stage.is_none());
+        assert!(c.scene_take(None).is_err(), "올린 것이 없으면 전환 없음");
+        assert!(c.send_item(0), "같은 순서 다시 보내기");
+        assert_eq!(sid(&c, "overlay"), "sc-pip");
+        assert!(c.send_item(1));
+        assert_eq!(sid(&c, "overlay"), "full", "다음 순서로 넘어가면 원래대로 (사관님 결정)");
+        assert_eq!(crate::scenes::output_scene_id(c.settings.get(), "overlay"), "full", "저장 안 함");
+    }
+
+    /// 고정: 다음 순서에도 남고, 고정을 끄면 바로 풀림. 미리 보고 바꾸기를 끄면 누르는 즉시
+    #[test]
+    fn pin_and_direct() {
+        let mut c = core();
+        assert!(c.send_item(0));
+        c.set_scene_bar("pin", json!(true)).unwrap();
+        c.scene_bar_press(1).unwrap();
+        c.scene_take(Some("overlay")).unwrap();
+        assert!(c.scene_pinned("overlay"));
+        assert!(c.send_item(1) && c.send_item(2));
+        assert_eq!(sid(&c, "overlay"), "sc-cam", "고정은 순서가 넘어가도 남음");
+        c.set_scene_bar("pin", json!(false)).unwrap();
+        assert_eq!(sid(&c, "overlay"), "full", "고정을 끄면 풀림");
+        assert!(!c.scene_pinned("overlay"));
+        // 바로 바꾸기
+        c.set_scene_bar("studio", json!(false)).unwrap();
+        let mut rx = c.tx.subscribe();
+        c.scene_bar_press(2).unwrap();
+        assert!(c.b.scene_stage.is_none());
+        assert_eq!(sid(&c, "overlay"), "sc-pip");
+        assert!(live_events(&mut rx) >= 1);
+        // 출력 '모두'
+        c.set_scene_bar("output", json!("all")).unwrap();
+        c.scene_bar_press(1).unwrap();
+        assert_eq!((sid(&c, "main"), sid(&c, "overlay")), ("sc-cam".into(), "sc-cam".into()));
+        // 순서마다 정한 구성보다 '지금 한 번' 이 앞 (단추를 눌렀는데 안 바뀌어 보이는 일 없음)
+        let mut it = c.cue.as_ref().unwrap().items[1].clone();
+        it["scenes"] = json!({ "overlay": "sc-pip" });
+        c.cue.as_mut().unwrap().items[1] = it;
+        assert!(c.send_item(1), "다른 순서로 넘어감 → 그 순서에 정한 구성");
+        assert_eq!(sid(&c, "overlay"), "sc-pip");
+        c.set_scene_bar("output", json!("overlay")).unwrap();
+        c.scene_bar_press(0).unwrap();
+        assert_eq!(sid(&c, "overlay"), "full");
+    }
+
+    /// 외부 단추: /api/trigger/scene?stage=1 · /api/trigger/scene-take
+    #[test]
+    fn trigger_stage_take() {
+        let mut c = core();
+        assert!(c.send_item(0));
+        let q = |p: &[(&str, &str)]| p.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<std::collections::HashMap<_, _>>();
+        crate::trigger::run(&mut c, "scene", &q(&[("output", "overlay"), ("id", "가사 + 구석 카메라"), ("stage", "1")])).unwrap();
+        assert_eq!(sid(&c, "overlay"), "full");
+        assert!(crate::trigger::run(&mut c, "scene-take", &q(&[("output", "main")])).is_err(), "다른 출력에 올린 것은 전환 안 함");
+        crate::trigger::run(&mut c, "scene-take", &q(&[("output", "overlay")])).unwrap();
+        assert_eq!(sid(&c, "overlay"), "sc-pip");
     }
 }

@@ -28,7 +28,8 @@ pub const TRIGGERS: &[(&str, &str)] = &[
     ("message", "무대 메시지 (?text=…, 비우면 지움)"),
     ("draw-clear", "화면에 그린 것 지우기"),
     ("macro", "매크로 실행 (?name=매크로 이름)"),
-    ("scene", "화면 구성 바꾸기 (?output=overlay&id=구성 id 또는 이름, 다음 순서까지 · &hold=1 이면 계속)"),
+    ("scene", "화면 구성 바꾸기 (?output=overlay&id=구성 id 또는 이름, 다음 순서까지 · &hold=1 이면 계속 · &stage=1 이면 다음 구성에 올리기만)"),
+    ("scene-take", "올려 둔 다음 구성으로 전환 (?output=overlay)"),
 ];
 
 pub fn actions() -> Value {
@@ -148,11 +149,19 @@ pub fn run(core: &mut Core, action: &str, q: &HashMap<String, String>) -> Result
             let output = q.get("output").map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).unwrap_or_else(|| "overlay".into());
             let id = q.get("id").or(q.get("name")).cloned().unwrap_or_default();
             let hold = q.get("hold").is_some_and(|x| matches!(x.as_str(), "1" | "true" | "yes"));
-            if q.get("clear").is_some_and(|x| x == "1") || (id.trim().is_empty() && !hold) {
+            let stage = q.get("stage").is_some_and(|x| matches!(x.as_str(), "1" | "true" | "yes"));
+            if stage && !hold {
+                core.scene_stage(&output, &id).map_err(|e| e.to_string())?;
+            } else if q.get("clear").is_some_and(|x| x == "1") || (id.trim().is_empty() && !hold) {
                 core.clear_scene_once(&output);
             } else {
                 core.trigger_scene(&output, &id, hold).map_err(|e| e.to_string())?;
             }
+        }
+        // 화면 구성 단추 줄 [전환] (Shift+F9 와 같음)
+        "scene-take" => {
+            let output = q.get("output").map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+            core.scene_take(output.as_deref()).map_err(|e| e.to_string())?;
         }
         _ => return Err(crate::i18n::tr_args("알 수 없는 동작: {1}", &[&action])),
     }
@@ -185,7 +194,7 @@ mod tests {
         assert!(safe_eq("abc", "abc"));
         assert!(!safe_eq("abc", "abd"));
         assert!(!safe_eq("", ""));
-        assert_eq!(TRIGGERS.len(), 17);
+        assert_eq!(TRIGGERS.len(), 18);
     }
 }
 

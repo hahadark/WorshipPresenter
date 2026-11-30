@@ -34,6 +34,8 @@ pub struct TrackB {
     pub scene_once: crate::scenectl::SceneOnce,
     /// 바구니: 되돌리기 · 마지막으로 보낸 큐시트 순서
     pub basket: crate::basket::State,
+    /// 화면 구성 단추 줄의 '다음 구성' (출력, 구성 id) — 미리 보고 [전환] 전까지, 저장 안 함
+    pub scene_stage: Option<(String, String)>,
 }
 
 impl Core {
