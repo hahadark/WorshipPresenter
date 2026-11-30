@@ -202,3 +202,12 @@ egui 0.37 은 API 가 바뀌었다: `App::ui(&mut self, ui, frame)`, `egui::Pane
 - 시험: `cd cloud; npm test; npm run test:e2e` · 설치판과 함께 `node scripts/desktop-e2e.mjs --exe ..\target\debug\wp-app.exe` (격리 자료 · 다른 포트, `--base <주소> --sample sample.remote.json` 이면 배포한 미리보기에).
 - 미리보기: https://worshippresenter-web.hahadark-media.workers.dev (견본 교회 sample 만, 열쇠는 cloud/.secrets/ — 커밋 금지).
 
+
+## 2026-11-30 웹 계정으로 설치판 로그인 · 교회별 중계 큐 (가지 hahadark/web-login-cue = web 위 · hahadark/web-login-cue-rust = rust 위, 둘 다 로컬만 · 릴리스 · 배포 전)
+
+- 시안 docs/proposals/web-login-cue (web-login-cue-mockup 가지) Q1~Q8 모두 추천안. 문서: docs/web/desktop-login.md · docs/web/church-cue.md · docs/cue-link.md '교회 중계 큐'.
+- 두 줄에 같은 설치판 코드: 공통 커밋(wp-core keystore · webacct · cuelink church, wp-app webacct_ui · 설정 Cat::Account · '부분 표시')을 rust 로 cherry-pick. 줄마다 다른 것은 `webacct_extra.rs`(rust 는 빈 자리, web 은 클라우드 연결 · 동기화 · 수동 열쇠)와 메뉴 `d:cloud`(web 은 '클라우드 연결' 이름만 바꿈, rust 는 새로 넣음 · 메뉴 시험 70줄).
+- web 줄에는 rust 의 외부 큐 연동(cuelink) 커밋 둘을 cherry-pick 해 왔다(4f786c9 · 6632b64).
+- 열쇠는 Windows 자격 증명 · 맥 키체인에만 (설정 webAccount 에는 열쇠 번호 · 계정 · 교회만). 맥 키체인 길은 실제 맥에서 확인 못 함.
+- 시험: `cd cloud; node scripts/e2e.mjs test/desktop-e2e/desktop.test.mjs` · `node scripts/desktop-login-e2e.mjs --exe ..\target\debug\wp-app.exe` (실제 exe ↔ 로컬 웹판, 그림 cloud/artifacts/desktop-login-e2e/shots).
+- 배포 때 원격 D1 0008 마이그레이션 · DO CueRoom(wrangler migrations v2) 필요 — 사관님 확인 뒤.
