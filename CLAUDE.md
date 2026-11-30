@@ -78,6 +78,13 @@ Electron 판 워십프리젠터(`F:\aside\WorshipCue`, 저장소 `hahadark/Worsh
 - 남은 일: main 의 사용자 설명서에는 외부 큐 연동이 아직 없다(rust 만 푸시하라는 지시). 맥은 같은 자료 폴더로 두 번 켜는 것을 막지 못한다(2.2.0 CI 에서도 second=RUNNING).
 - parity 점검 앱은 창을 화면 밖(WP_SHOT_OFFSCREEN=1)에 두면 사진이 거의 안 찍힌다 → 화면 안에서 돌릴 것.
 
+## 2026-11-30 AI 채팅 슬라이드 고치기 · 화면 구성 단추 줄 (가지 hahadark/ai-chat-edit-scenes, 릴리스 전)
+
+- 쓰는 법 · 저장 모양 · 시험 · 하지 않은 것: **docs/ai-chat-and-scenes.md**. 시안 · 확정 결정 11개는 seanettle 작업 폴더 docs/proposals/ai-chat-and-scenes.
+- 단추 줄(`scenebar_ui.rs`, 코어 `scenectl.rs` scene_stage · scene_take): 만든 구성이 있을 때만 보기 판 아래. Ctrl+1~9 올리기 · Shift+F9 전환(F9 보다 먼저 받을 것), 기본 방송(OBS) · 미리 보고 [전환] · 다음 순서에서 원래대로.
+- AI 탭(`slidechat_ui.rs`, 코어 `slidechat.rs` · `agycli.rs`): 편집 명령 7개만, 검사기가 막으면 아무것도 안 바꿈, 송출 중 순서는 큐시트에만. agy(Gemini 구독) 먼저 → 한도 · 없음 · 로그인 안 됨만 오픈라우터. **agy 대화 지우기는 UUID 인 그 id 만** (id 없이 `conversations clean -y` 를 부르면 다른 대화까지 지움). Codex · GPT · DeepSeek 쓰지 않음.
+- 이 PC 의 agy 구독 한도는 다른 Orca 작업자도 같이 쓴다 (2026-11-30 21시에 이미 한도).
+
 ## 구조
 
 | 경로 | 내용 |
