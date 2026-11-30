@@ -72,6 +72,15 @@ pub fn panel(ui: &mut egui::Ui, core: &Shared, extra: &mut dyn FnMut(&mut egui::
         logged_out(ui, core, &s, &st);
     }
     extra(ui, core);
+    if webacct::logged_in(&s) {
+        let p = crate::theme::pal();
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            crate::widgets::status_mark(ui, "ok");
+            ui.label(RichText::new(vault_name()).small().color(p.muted));
+            ui.label(RichText::new(tr("· 로그아웃하면 이 PC 의 열쇠를 지우고 보내기를 멈춥니다 (PC 안 자료는 그대로).")).small().color(p.muted));
+        });
+    }
     // 로그인 · 로그아웃 · 교회 목록이 바뀌는 것을 보이게
     if phase != "idle" && phase != "done" {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
@@ -340,12 +349,6 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
         });
     });
 
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        crate::widgets::status_mark(ui, "ok");
-        ui.label(RichText::new(vault_name()).small().color(p.muted));
-        ui.label(RichText::new(tr("· 로그아웃하면 이 PC 의 열쇠를 지우고 보내기를 멈춥니다 (PC 안 자료는 그대로).")).small().color(p.muted));
-    });
 }
 
 /// 교회 중계 큐 보낸 상태 한 줄 (cuelink 상태)
