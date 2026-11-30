@@ -816,9 +816,12 @@ impl Core {
         if !was_following {
             return;
         }
+        // 바로 송출에는 '다음 대기' 가 없다: 고른 줄(노랑) = 송출 중인 장. 송출 다음 장에 두면 F6 뒤 노랑이 한 장 앞서 가서
+        // '선택은 V2 인데 송출은 C', '클릭해 송출한 뒤 F6 을 누르면 한 장 건너뛴 것처럼 보임' (2026-11-30 사관님 시험)
+        let ahead = if self.direct_mode() { 0 } else { 1 };
         if let Some(l) = &self.pres.live {
             let mut d = l.deck.clone();
-            d.index = (d.index + 1).min(d.slides.len().saturating_sub(1));
+            d.index = (d.index + ahead).min(d.slides.len().saturating_sub(1));
             self.pres.preview = Some(d);
         }
     }

@@ -2188,6 +2188,9 @@ mod dnd_tests;
 #[path = "dbl_tests.rs"]
 mod dbl_tests;
 #[cfg(test)]
+#[path = "direct_step_tests.rs"]
+mod direct_step_tests;
+#[cfg(test)]
 #[path = "viewers_tests.rs"]
 mod viewers_tests;
 #[cfg(test)]
