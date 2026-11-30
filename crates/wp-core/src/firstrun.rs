@@ -204,8 +204,12 @@ pub fn write_marker(data_dir: &Path, old: &Path, how: &str) {
         "rustExtra": extra_stamp(data_dir),
         "app": env!("CARGO_PKG_VERSION"),
     });
+    save_marker(data_dir, &m);
+}
+
+fn save_marker(data_dir: &Path, m: &Value) {
     let tmp = data_dir.join(format!("{MARKER}.tmp"));
-    if std::fs::write(&tmp, serde_json::to_string_pretty(&m).unwrap_or_default()).is_ok() {
+    if std::fs::write(&tmp, serde_json::to_string_pretty(m).unwrap_or_default()).is_ok() {
         let _ = std::fs::rename(&tmp, data_dir.join(MARKER));
     }
 }
@@ -238,6 +242,19 @@ pub fn recheck(data_dir: &Path, old: Option<&Path>) -> Recheck {
             // 예전 판이 쓴 표시 파일에는 설정·성경 지문이 없다
             let has_extra = m["electronExtra"].is_string() && m["rustExtra"].is_string();
             let e_db_changed = m["electron"].as_str() != Some(e_now.as_str());
+            // 새 판이 기본 설정 칸을 늘리면 설정 지문이 달라진다(2.3.0 cueLink 등). 1.x 설정 파일 시각이 표시에 적힌 그대로이고
+            // 큐시트·찬양·성경·주석도 같으면 1.x 는 안 바뀐 것 → 1.x 지문만 새로 적고 묻지 않는다 (이 판 쪽 지문은 건드리지 않음)
+            if has_extra
+                && !e_db_changed
+                && m["electronExtra"].as_str() != Some(e_extra.as_str())
+                && m["electronSettingsMtime"].as_i64() == Some(mtime_ms(&old.join("settings.json")))
+                && m["electronExtra"].as_str().and_then(|x| x.split_once(';')).map(|x| x.1) == e_extra.split_once(';').map(|x| x.1)
+            {
+                let mut m = m.clone();
+                m["electronExtra"] = json!(e_extra);
+                save_marker(data_dir, &m);
+                return Recheck::Nothing;
+            }
             let e_changed = e_db_changed
                 || if has_extra {
                     // 1.x 를 켜기만 해도 설정 파일 시각은 바뀐다 → 내용(저절로 바뀌는 칸 제외)으로 본다
@@ -1242,6 +1259,37 @@ mod tests {
         let c = rusqlite::Connection::open(new.join("bible.db")).unwrap();
         c.execute("INSERT INTO BibleVersions VALUES('nkrv','개역개정','2026-11-16T10:00:00Z',31102)", []).unwrap();
         drop(c);
+        assert!(matches!(recheck(&new, Some(&old)), Recheck::Ask(_)));
+        cleanup(&[&old, &new]);
+    }
+    /// 새 판이 기본 설정 칸을 늘리면(2.3.0 cueLink 등) 지문 계산이 달라진다. 1.x 파일이 그대로면 묻지 않는다
+    #[test]
+    fn new_default_keys_do_not_ask_when_legacy_untouched() {
+        let (old, new) = migrated_pair("defs");
+        rust_saves(&new, |d| d["output"]["autoOnSend"] = json!(false));
+        // 앞 판이 적은 표시 파일 흉내: 1.x 설정 지문만 지금 계산과 다르고 파일 시각은 적힌 그대로
+        let older = |lib: &str| {
+            let mut m = read_marker(&new).unwrap();
+            m["how"] = json!("kept");
+            m["electronExtra"] = json!(format!("settings:before;{lib}"));
+            std::fs::write(new.join(MARKER), m.to_string()).unwrap();
+            m
+        };
+        let before = older(&library_stamp(&old.join("bible.db")));
+        assert_eq!(recheck(&new, Some(&old)), Recheck::Nothing);
+        // 1.x 지문만 새로 적고 나머지(특히 이 판 쪽 지문)는 그대로
+        let after = read_marker(&new).unwrap();
+        assert_eq!(after["electronExtra"], json!(extra_stamp(&old)));
+        for k in ["how", "at", "from", "app", "electron", "electronSettingsMtime", "rust", "rustExtra"] {
+            assert_eq!(after[k], before[k], "{k}");
+        }
+        // 성경 번역본·주석이 달라졌으면 설정 파일이 그대로여도 묻는다
+        older("BibleVersions:9|x|9;Commentaries:0||0");
+        assert!(matches!(recheck(&new, Some(&old)), Recheck::Ask(_)));
+        // 1.x 설정을 실제로 고치면(파일 시각이 바뀜) 전처럼 묻는다
+        older(&library_stamp(&old.join("bible.db")));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::fs::write(old.join("settings.json"), r#"{"port":37528,"output":{"autoOnSend":true},"templates":[{"id":"t1","name":"본당"}]}"#).unwrap();
         assert!(matches!(recheck(&new, Some(&old)), Recheck::Ask(_)));
         cleanup(&[&old, &new]);
     }
