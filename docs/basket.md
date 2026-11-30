@@ -66,7 +66,7 @@
 ## 시험 (2026-12-01, rust 7d299f0 위)
 
 `cargo test --workspace`: wp-app 300 통과(1 제외) · wp-core 410 통과(21 제외) · wp-output 1 통과.
-새 시험: 코어 `basket_tests.rs` 13 + 작업공간 옛 배치 1, 화면 `basket_ui_tests.rs` 16. parity · 맥 · 설치판 빌드는 하지 않음.
+새 시험: 코어 `basket_tests.rs` 13 + 작업공간 옛 배치 1, 화면 `basket_ui_tests.rs` 16. parity 48/48 같은 글자 크기(화소 차 최대 4.3%, 2.2.0 점검 자료 · 50경우 결과가 2.2.0 때와 같음). 맥 · 설치판 빌드는 하지 않음.
 
 ## 아직 안 합친 `hahadark/ai-chat-edit-scenes` 와의 겹침 (미리 병합해 본 결과)
 

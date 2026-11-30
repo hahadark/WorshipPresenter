@@ -232,6 +232,7 @@ egui 0.37 은 API 가 바뀌었다: `App::ui(&mut self, ui, frame)`, `egui::Pane
 
 ## 2026-12-01 바구니 (아래 서랍, 릴리스 전)
 
+- rust 에 합침(2026-12-01): wp-app 300 (1 제외) · wp-core 410 (21 제외) · wp-output 1, parity 48/48 같은 글자 크기(화소 차 최대 4.3%).
 - 쓰는 법 · 저장 · 한계: **docs/basket.md**. 아래 예배 시간표 자리가 [바구니 | 예배 시간표] 서랍이 됨 (`basket_ui.rs` · 코어 `basket.rs`).
 - 지킬 것: 두 번 누르기는 확인 · 경고 띠 없이 송출 · 바구니 키(Ctrl+Shift+B · Ctrl+Shift+1~9)는 `shortcuts()` 맨 앞 (egui 는 Ctrl+B · Ctrl+숫자가 Shift 까지 가져감) · egui `take_payload` 는 형식이 달라도 지우므로 형식을 보고 꺼낼 것 · '이번 예배'는 DB 표 `CueBaskets`.
 - 작업공간 도킹(끌기 · 탭 · 분할)은 2.0.8 부터 실제 화면에 없다. `Pane::Basket` 은 자료 모델 · 옛 코드에만, 화면은 서랍 + 떼어 띄우기.
