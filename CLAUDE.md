@@ -85,6 +85,13 @@ Electron 판 워십프리젠터(`F:\aside\WorshipCue`, 저장소 `hahadark/Worsh
 - AI 탭(`slidechat_ui.rs`, 코어 `slidechat.rs` · `agycli.rs`): 편집 명령 7개만, 검사기가 막으면 아무것도 안 바꿈, 송출 중 순서는 큐시트에만. agy(Gemini 구독) 먼저 → 한도 · 없음 · 로그인 안 됨만 오픈라우터. **agy 대화 지우기는 UUID 인 그 id 만** (id 없이 `conversations clean -y` 를 부르면 다른 대화까지 지움). Codex · GPT · DeepSeek 쓰지 않음.
 - 이 PC 의 agy 구독 한도는 다른 Orca 작업자도 같이 쓴다 (2026-11-30 21시에 이미 한도).
 
+## 2026-12-01 바구니 + AI 채팅 · 단추 줄 합치고 이 PC 에 설치 (릴리스 · 태그 없음)
+
+- rust ea179b0: wp-core 425 (22 제외) · wp-app 303 (1 제외) · wp-output 1, parity 48/48 같은 글자 크기(화소 차 최대 4.3%).
+- 이 PC 설치판 = ea179b0 빌드(버전 표시는 2.3.0 그대로, 공개 2.3.0 과 다름). 설치 전 자료 백업 `%APPDATA%\WorshipPresenter-rs\data-backup-20261201-013412-before-combined`. 설치 뒤 큐시트 · 외부 큐 연동(enabled · url · token) 값 그대로.
+- 사관님 점검 안내 한 장: docs/check-2026-12-01.html (바로 송출 · 바구니 · 단추 줄/AI 채팅 · 웹 계정 화면).
+- parity · 캡처는 숨은 데스크톱(CreateDesktop)에서도 찍힌다.
+
 ## 구조
 
 | 경로 | 내용 |
