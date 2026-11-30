@@ -340,6 +340,16 @@ fn alias_of(tok: &str) -> Vec<String> {
     }
 }
 
+/// 이름표(label)가 부를 순서 낱말 tok 과 같은 묶음인가 (arrange 와 같은 규칙: '1절' · 'v1' · '후' · 'chorus' …)
+pub fn label_matches(label: &str, tok: &str) -> bool {
+    let l = norm_label(label);
+    if l.is_empty() {
+        return false;
+    }
+    let names = alias_of(tok);
+    names.contains(&l) || names.iter().any(|n| !n.is_empty() && l.starts_with(n.as_str()))
+}
+
 /// 부를 순서 "1절 후렴 2절 후렴" 대로 가사 묶음을 늘어놓는다
 /// 부를 순서에서 가사에 없는 이름 (arrange 와 같은 규칙: '1절' · 'v1' · '후' …) — 큐시트 점검용
 pub fn unknown_order_tokens(chunks: &[Chunk], order: &str) -> Vec<String> {

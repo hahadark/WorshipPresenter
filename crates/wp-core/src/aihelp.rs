@@ -45,13 +45,14 @@ pub const PROVIDERS: [(&str, &str, &str); 3] = [
 ];
 
 /// 기능 이름 (동의 키) → 화면 이름 · 무엇이 가는지
-pub const FEATURES: [(&str, &str, &str); 6] = [
+pub const FEATURES: [(&str, &str, &str); 7] = [
     ("cuecheck", "예배 전 큐시트 점검 (AI)", "큐시트의 찬양 가사 · 공지 글"),
     ("sermon", "설교 원고 → 슬라이드 (AI)", "설교 원고 글"),
     ("lyrics", "가사 자동 정리 (AI)", "붙여 넣은 가사 글"),
     ("translate", "실시간 자막 번역", "음성 인식으로 받아 적은 글 (음성은 보내지 않음)"),
     ("recap", "예배 후 정리 (AI)", "순서 목록 · 송출 시각 · 받아 적은 설교 글 (음성은 보내지 않음)"),
     ("say", "말로 시키기 (AI)", "입력한 말 · 큐시트 이름과 순서 제목"),
+    ("slidechat", "AI 채팅으로 슬라이드 고치기", "입력한 말 · 고른 순서의 가사와 글(저작권 있는 가사 포함) · 큐시트 순서 제목 — Google(Gemini 구독, Antigravity CLI) 또는 오픈라우터로"),
 ];
 
 pub fn feature_name(f: &str) -> &'static str {
@@ -151,6 +152,67 @@ pub fn chat(cfg: &AiCfg, system: &str, user: &str, json_mode: bool, max_tokens: 
         return Err(crate::i18n::tr_args("AI 오류 ({1}): {2}", &[&status, &m]));
     }
     Ok((response_text(&v)?, v["usage"].clone()))
+}
+
+/// 가짜 응답(시험 · WP_AI_MOCK)이 켜져 있나
+pub fn mock_on() -> bool {
+    MOCK.lock().is_some() || std::env::var("WP_AI_MOCK").is_ok()
+}
+
+/// 도구 호출로 답을 받는다 (tool_choice required, strict 도구). 반환: ([(도구 이름, 인자)], 사용량 — 오픈라우터면 cost 포함)
+/// WP_AI_MOCK 파일이면 그 글을 {"calls":[{tool, …}]} 로 읽는다.
+pub fn chat_tools(cfg: &AiCfg, system: &str, user: &str, tools: &Value, max_tokens: u32) -> Result<(Vec<(String, Value)>, Value), String> {
+    let body = json!({ "model": cfg.model(), "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user }], "temperature": 0, "max_tokens": max_tokens,
+        "tools": tools, "tool_choice": "required", "parallel_tool_calls": true, "usage": { "include": true } });
+    let read = |v: &Value| -> Result<(Vec<(String, Value)>, Value), String> {
+        let calls: Vec<(String, Value)> = v["choices"][0]["message"]["tool_calls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|tc| {
+                let name = tc["function"]["name"].as_str()?.to_string();
+                let a = &tc["function"]["arguments"];
+                let args = match a {
+                    Value::String(s) => serde_json::from_str(s).ok()?,
+                    Value::Object(_) => a.clone(),
+                    _ => json!({}),
+                };
+                Some((name, args))
+            })
+            .collect();
+        if calls.is_empty() {
+            return Err(crate::i18n::tr("AI 응답이 비었습니다.").into());
+        }
+        Ok((calls, v["usage"].clone()))
+    };
+    if let Some(m) = MOCK.lock().as_ref() {
+        return read(&m(&body)?);
+    }
+    if let Some(t) = env_mock() {
+        let v = parse_json(&t)?;
+        let calls = v["calls"].as_array().into_iter().flatten().map(|c| (c["tool"].as_str().unwrap_or("").to_string(), c.clone())).collect();
+        return Ok((calls, Value::Null));
+    }
+    if !cfg.has_key() {
+        return Err(crate::i18n::tr(NEED_KEY).into());
+    }
+    let mut resp = ureq::post(cfg.endpoint())
+        .header("Authorization", &format!("Bearer {}", cfg.key.trim()))
+        .header("HTTP-Referer", "https://github.com/hahadark/WorshipPresenter")
+        .header("X-Title", "Worship Presenter")
+        .config()
+        .http_status_as_error(false)
+        .timeout_global(Some(std::time::Duration::from_secs(60)))
+        .build()
+        .send_json(&body)
+        .map_err(|e| crate::i18n::tr_args("AI 연결 실패: {1}", &[&e]))?;
+    let status = resp.status().as_u16();
+    let v: Value = resp.body_mut().read_json().unwrap_or(Value::Null);
+    if !(200..300).contains(&status) {
+        let m = v["error"]["message"].as_str().unwrap_or("").chars().take(200).collect::<String>();
+        return Err(crate::i18n::tr_args("AI 오류 ({1}): {2}", &[&status, &m]));
+    }
+    read(&v)
 }
 
 /// JSON 으로 답을 받는다 (```json 코드 블록도 읽음)

@@ -1,0 +1,133 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "calls": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "tool": {
+      "type": "string",
+      "enum": [
+       "replace_text",
+       "resplit",
+       "set_part_marks",
+       "set_order",
+       "set_key",
+       "edit_slide",
+       "ask_user"
+      ]
+     },
+     "item": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "block": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "line": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "find": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "replace": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "lines_per_slide": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "marks": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "block": {
+         "type": "string"
+        },
+        "mark": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "block",
+        "mark"
+       ]
+      }
+     },
+     "order": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "slide": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "text": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "message": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "tool",
+     "item",
+     "block",
+     "line",
+     "find",
+     "replace",
+     "lines_per_slide",
+     "marks",
+     "order",
+     "key",
+     "slide",
+     "text",
+     "message"
+    ]
+   }
+  }
+ },
+ "required": [
+  "calls"
+ ]
+}

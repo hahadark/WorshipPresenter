@@ -21,6 +21,8 @@ pub mod voicefollow; // 설교 중 성경 구절 따라가기 · 방송 자막
 pub mod lyricsclean; // 가사 자동 정리 (절 · 후렴 · 브리지 · 줄 바꿈 · 띄어쓰기)
 pub mod recap; // 예배 후 정리 (시간 표시 · 유튜브 설명 · 설교 요약 재료 · 쇼츠 후보)
 pub mod saycmd; // 말로 시키기 (정해진 단계만 · 확인 뒤 실행)
+pub mod slidechat; // AI 채팅으로 슬라이드 고치기 (편집 명령 7개 · 검사기 · 카드 · 적용)
+pub mod agycli; // Antigravity CLI(agy, Gemini 구독) 한 번 부르기
 pub mod cuecheck; // 예배 전 큐시트 점검 (규칙 + AI 선택)
 pub mod sermonslides; // 설교 원고 → 슬라이드 묶음 (제목 · 성경 · 설교 포인트 · 인용)
 pub mod preservice; // [트랙 A] 예배 전 화면
