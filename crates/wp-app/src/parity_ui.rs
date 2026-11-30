@@ -390,7 +390,8 @@ pub fn known_cameras(core: &wp_core::core::Core) -> Vec<(String, String)> {
 pub fn handle_menu(id: &str) -> bool {
     match id {
         "a:help-manual" => open_link(&format!("{REPO}/blob/main/docs/%EC%82%AC%EC%9A%A9%EC%9E%90%EC%84%A4%EB%AA%85%EC%84%9C.md")),
-        "a:help-readme" => open_link(&format!("{REPO}#readme")),
+        // 저장소 기본 가지가 rust 라 `#readme` 는 개발용 README 를 연다 — 사용자용 README 는 main 에 있다
+        "a:help-readme" => open_link(&format!("{REPO}/blob/main/README.md")),
         "a:help-obs" => open_link(&format!("{REPO}/blob/main/docs/OBS%EC%84%A4%EC%A0%95%EA%B0%80%EC%9D%B4%EB%93%9C.md")),
         "a:help-news" => open_link(&format!("{REPO}/releases")),
         "a:help-issue" => open_link(&format!("{REPO}/issues")),
