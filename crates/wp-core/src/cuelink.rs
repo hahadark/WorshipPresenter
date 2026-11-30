@@ -479,4 +479,30 @@ mod tests {
         assert!(status()["pending"].as_bool().unwrap_or(false) || status()["failing"].as_bool().unwrap_or(false));
         drop(hold);
     }
+
+    /// 외부 큐 연동을 끈 상태에서도 송출·넘김 지연이 없고 서버로 요청을 보내지 않는다
+    #[test]
+    fn disabled_cuelink_does_not_slow_live_or_send() {
+        use std::net::TcpListener;
+        let ln = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = ln.local_addr().unwrap().port();
+        ln.set_nonblocking(true).unwrap();
+        let mut c = core();
+        c.settings.update(|d| d["cueLink"] = json!({"enabled": false, "url": format!("http://127.0.0.1:{port}"), "token": "x"}));
+        let lyr: String = (1..=30).map(|k| format!("[V{k}]\n가사 {k}")).collect::<Vec<_>>().join("\n\n");
+        c.cue = Some(cue(vec![json!({"type":"song","title":"연동 끔 시험","lyrics":lyr})]));
+        let shared: Shared = Arc::new(crate::lockcheck::Mutex::new(c));
+        install(&shared);
+        crate::trigger::send_cue_item(&mut shared.lock(), 0).unwrap();
+        let mut worst = Duration::ZERO;
+        for _ in 0..29 {
+            let t = std::time::Instant::now();
+            shared.lock().step(1);
+            worst = worst.max(t.elapsed());
+        }
+        assert_eq!(shared.lock().pres.live.as_ref().unwrap().deck.index, 29);
+        assert!(worst < Duration::from_millis(50), "연동 끔 상태에서 넘김이 느려짐: {worst:?}");
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(ln.accept().is_err(), "연동을 껐는데 서버로 요청이 갔습니다");
+    }
 }
