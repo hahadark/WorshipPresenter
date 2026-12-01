@@ -321,29 +321,203 @@ pub fn ai_make_cue(shared: &crate::core::Shared, input: Input, extra: String) {
     });
 }
 
-/// 웹 주소를 기본 브라우저로 (http/https 만)
-pub fn open_link(url: &str) -> Result<(), String> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err(crate::i18n::tr("웹 주소만 열 수 있습니다.").into());
-    }
-    open_with_shell(url)
+/// 웹 주소를 기본 브라우저로 여는 방식 (탐색기 explorer.exe · cmd.exe 를 거치지 않는다)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkLaunch {
+    /// Windows: Win32 ShellExecuteExW("open", url) — 기본 http/https 브라우저로 직접 연다
+    WinShellExecute { verb: &'static str, url: String },
+    /// macOS: /usr/bin/open <url> (셸을 거치지 않고 인자로 바로 넘긴다)
+    MacOpen { program: &'static str, args: Vec<String> },
+    /// Linux 등: xdg-open <url>
+    XdgOpen { program: &'static str, args: Vec<String> },
 }
 
-/// 폴더·파일을 탐색기로
+impl LinkLaunch {
+    pub fn url(&self) -> &str {
+        match self {
+            LinkLaunch::WinShellExecute { url, .. } => url,
+            LinkLaunch::MacOpen { args, .. } | LinkLaunch::XdgOpen { args, .. } => args.first().map(String::as_str).unwrap_or(""),
+        }
+    }
+}
+
+type LinkOpenerFn = std::sync::Arc<dyn Fn(&LinkLaunch) -> Result<(), String> + Send + Sync>;
+static LINK_OPENER_HOOK: once_cell::sync::Lazy<parking_lot::Mutex<Option<LinkOpenerFn>>> = once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(None));
+
+/// 시험용 브라우저 열기 가로채기 가드 (Drop 시 자동으로 원래대로 돌린다)
+pub struct LinkOpenerGuard {
+    prev: Option<LinkOpenerFn>,
+}
+
+impl Drop for LinkOpenerGuard {
+    fn drop(&mut self) {
+        *LINK_OPENER_HOOK.lock() = self.prev.take();
+    }
+}
+
+/// 시험에서 실제 브라우저를 띄우지 않고 여는 명령을 검사하거나 실패를 흉내 낸다
+pub fn override_link_opener<F>(f: F) -> LinkOpenerGuard
+where
+    F: Fn(&LinkLaunch) -> Result<(), String> + Send + Sync + 'static,
+{
+    let prev = LINK_OPENER_HOOK.lock().replace(std::sync::Arc::new(f));
+    LinkOpenerGuard { prev }
+}
+
+/// 웹 주소 검증 + 운영체제별 기본 브라우저 실행 계획
+pub fn link_launch_plan_for_os(url: &str, os: &str) -> Result<LinkLaunch, String> {
+    if url.contains('\0') || url.contains('\r') || url.contains('\n') {
+        return Err(crate::i18n::tr("웹 주소만 열 수 있습니다.").into());
+    }
+    let parsed = url::Url::parse(url).map_err(|_| crate::i18n::tr("웹 주소만 열 수 있습니다."))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(crate::i18n::tr("웹 주소만 열 수 있습니다.").into());
+    }
+    match os {
+        "windows" => Ok(LinkLaunch::WinShellExecute { verb: "open", url: url.to_string() }),
+        "macos" => Ok(LinkLaunch::MacOpen { program: "/usr/bin/open", args: vec![url.to_string()] }),
+        _ => Ok(LinkLaunch::XdgOpen { program: "xdg-open", args: vec![url.to_string()] }),
+    }
+}
+
+/// 현재 운영체제의 기본 브라우저 실행 계획
+pub fn link_launch_plan(url: &str) -> Result<LinkLaunch, String> {
+    link_launch_plan_for_os(url, std::env::consts::OS)
+}
+
+/// 시험용 주입 실행기로 웹 주소 열기
+pub fn open_link_with(url: &str, runner: impl FnOnce(&LinkLaunch) -> Result<(), String>) -> Result<(), String> {
+    let plan = link_launch_plan(url)?;
+    runner(&plan)
+}
+
+/// 웹 주소를 기본 브라우저로 (http/https 만)
+pub fn open_link(url: &str) -> Result<(), String> {
+    let plan = link_launch_plan(url)?;
+    if let Some(hook) = LINK_OPENER_HOOK.lock().clone() {
+        return hook(&plan);
+    }
+    // 외부 점검 · 숨은 데스크톱 캡처용 가짜 열기 (실제 브라우저 창을 띄우지 않음)
+    if let Ok(fake) = std::env::var("WP_LINK_OPENER_FAKE") {
+        let fake = fake.trim();
+        if fake == "ok" {
+            log::info!(target: "trackd", "점검: 브라우저 열기 건너뜀 (WP_LINK_OPENER_FAKE=ok)");
+            return Ok(());
+        }
+        if let Some(path) = fake.strip_prefix("log:") {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = writeln!(f, "{plan:?}");
+            }
+            return Ok(());
+        }
+        if let Some(reason) = fake.strip_prefix("fail:") {
+            let reason = reason.trim();
+            return Err(if reason.is_empty() { crate::i18n::tr("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다.") } else { reason.to_string() });
+        }
+        if fake == "fail" {
+            return Err(crate::i18n::tr("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다."));
+        }
+    }
+    if std::env::var_os("WP_NO_BROWSER").is_some() {
+        log::info!(target: "trackd", "점검: 브라우저를 열지 않음 (WP_NO_BROWSER)");
+        return Ok(());
+    }
+    exec_link_launch(&plan)
+}
+
+fn exec_link_launch(plan: &LinkLaunch) -> Result<(), String> {
+    match plan {
+        #[cfg(windows)]
+        LinkLaunch::WinShellExecute { verb, url } => win_shell_execute_url(verb, url),
+        #[cfg(not(windows))]
+        LinkLaunch::WinShellExecute { .. } => Err(crate::i18n::tr("기본 브라우저를 열지 못했습니다.")),
+        LinkLaunch::MacOpen { program, args } => {
+            let out = std::process::Command::new(program)
+                .args(args)
+                .output()
+                .map_err(|e| crate::i18n::tr_args("기본 브라우저를 열지 못했습니다 ({1}).", &[&e]))?;
+            if out.status.success() {
+                Ok(())
+            } else {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                Err(if err.is_empty() {
+                    crate::i18n::tr("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다.")
+                } else {
+                    crate::i18n::tr_args("기본 브라우저를 열지 못했습니다 ({1}).", &[&err])
+                })
+            }
+        }
+        LinkLaunch::XdgOpen { program, args } => {
+            std::process::Command::new(program)
+                .args(args)
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| crate::i18n::tr_args("기본 브라우저를 열지 못했습니다 ({1}).", &[&e]))
+        }
+    }
+}
+
+#[cfg(windows)]
+fn win_shell_execute_url(verb: &str, url: &str) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_NO_ASSOCIATION, ERROR_PATH_NOT_FOUND, GetLastError};
+    use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize};
+    use windows_sys::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    // ShellExecuteExW 는 COM STA 에서 안전하게 돈다 (스레드가 바로 끝나기 전에 핸드오프를 마치도록 SEE_MASK_NOASYNC)
+    let com_hr = unsafe { CoInitializeEx(std::ptr::null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32) };
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+    let _com = ComGuard(com_hr >= 0);
+
+    let w_verb = wide(verb);
+    let w_url = wide(url);
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = w_verb.as_ptr();
+    info.lpFile = w_url.as_ptr();
+    info.nShow = SW_SHOWNORMAL;
+
+    let ok = unsafe { ShellExecuteExW(&mut info) };
+    if ok != 0 {
+        return Ok(());
+    }
+    let err = unsafe { GetLastError() };
+    let inst = info.hInstApp as isize;
+    let msg = match err {
+        ERROR_NO_ASSOCIATION | ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => crate::i18n::tr("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다."),
+        ERROR_ACCESS_DENIED => crate::i18n::tr("기본 브라우저를 열 권한이 없습니다."),
+        _ if inst == 31 || inst == 2 || inst == 3 => crate::i18n::tr("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다."),
+        _ if inst == 5 => crate::i18n::tr("기본 브라우저를 열 권한이 없습니다."),
+        _ => crate::i18n::tr_args("기본 브라우저를 열지 못했습니다 (오류 코드 {1}).", &[&err]),
+    };
+    Err(msg)
+}
+
+/// 폴더·파일을 탐색기로 (웹 주소에는 절대 쓰지 않는다)
 pub fn open_path(p: &std::path::Path) -> Result<(), String> {
     if !p.exists() {
         return Err(crate::i18n::tr("폴더를 찾을 수 없습니다.").into());
     }
-    open_with_shell(&p.to_string_lossy())
-}
-
-fn open_with_shell(target: &str) -> Result<(), String> {
+    let target = p.to_string_lossy();
     #[cfg(windows)]
-    let r = std::process::Command::new("explorer.exe").arg(target).spawn();
+    let r = std::process::Command::new("explorer.exe").arg(&*target).spawn();
     #[cfg(target_os = "macos")]
-    let r = std::process::Command::new("open").arg(target).spawn();
+    let r = std::process::Command::new("/usr/bin/open").arg(&*target).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let r = std::process::Command::new("xdg-open").arg(target).spawn();
+    let r = std::process::Command::new("xdg-open").arg(&*target).spawn();
     r.map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -366,6 +540,53 @@ mod tests {
         assert!(c.chat_ai_import(&bulletin::sample().to_string()).is_err());
         assert!(open_link("file:///c:/x").is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn open_link_plan_uses_browser_not_explorer() {
+        let u = "https://worshippresenter-web.hahadark-media.workers.dev/auth/desktop/approve?r=req_123&code=482910&src=desktop";
+        let win = link_launch_plan_for_os(u, "windows").unwrap();
+        assert_eq!(win, LinkLaunch::WinShellExecute { verb: "open", url: u.to_string() });
+        let dbg = format!("{win:?}").to_lowercase();
+        assert!(!dbg.contains("explorer"), "Windows 웹 주소 열기는 explorer.exe 를 쓰지 않는다: {dbg}");
+        assert!(!dbg.contains("cmd"), "Windows 웹 주소 열기는 cmd.exe 를 쓰지 않는다: {dbg}");
+
+        let mac = link_launch_plan_for_os(u, "macos").unwrap();
+        assert_eq!(mac, LinkLaunch::MacOpen { program: "/usr/bin/open", args: vec![u.to_string()] });
+        assert_eq!(mac.url(), u);
+
+        let linux = link_launch_plan_for_os(u, "linux").unwrap();
+        assert_eq!(linux, LinkLaunch::XdgOpen { program: "xdg-open", args: vec![u.to_string()] });
+    }
+
+    #[test]
+    fn open_link_preserves_ampersand_and_rejects_bad_urls() {
+        let u = "https://example.com/auth/desktop/approve?r=abc123&k=1&v=2&tag=%EA%B5%90%ED%9A%8C#done";
+        let seen = std::sync::Arc::new(parking_lot::Mutex::new(None::<LinkLaunch>));
+        let seen2 = seen.clone();
+        open_link_with(u, move |plan| {
+            *seen2.lock() = Some(plan.clone());
+            Ok(())
+        })
+        .unwrap();
+        let got = seen.lock().clone().unwrap();
+        assert_eq!(got.url(), u, "& 와 쿼리 문자열이 잘리거나 바뀌지 않아야 한다");
+        #[cfg(windows)]
+        assert!(matches!(got, LinkLaunch::WinShellExecute { verb: "open", .. }));
+        #[cfg(target_os = "macos")]
+        assert!(matches!(got, LinkLaunch::MacOpen { program: "/usr/bin/open", .. }));
+
+        // 비 http/https · 로컬 경로 · 제어 문자는 모두 거부
+        for bad in ["file:///C:/Windows/explorer.exe", r"C:\Users\test", "javascript:alert(1)", "http://", "https://example.com/a\r\nb", "https://example.com/a\0b", ""] {
+            assert!(link_launch_plan(bad).is_err(), "거부해야 할 주소: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn open_link_failure_surfaces_error() {
+        let u = "https://example.com/login?r=1&x=2";
+        let err = open_link_with(u, |_| Err("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다.".into())).unwrap_err();
+        assert!(err.contains("기본 브라우저"), "실패 이유 전달: {err}");
     }
 }
 

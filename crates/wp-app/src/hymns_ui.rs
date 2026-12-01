@@ -100,7 +100,9 @@ fn search_inner(app: &mut App, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
                     crate::lyrics_ui::ask(crate::lyrics_ui::Pending::OnlinePpt(songinbox::online_search_url(&tpl, &q).unwrap_or_default()));
                 } else {
                     if let Ok(url) = songinbox::online_search_url(&tpl, &q) {
-                        open_url(&url);
+                        if let Err(e) = wp_core::trackd::open_link(&url) {
+                            app.core.lock().notify(format!("{e} ({url})"), "warn");
+                        }
                     }
                     if let Err(e) = songinbox::arm(&app.core) {
                         app.core.lock().notify(e, "error");
@@ -330,16 +332,6 @@ fn default_bg_row(app: &mut App, ui: &mut egui::Ui) {
     });
 }
 
-fn open_url(url: &str) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000).spawn();
-    }
-    #[cfg(not(windows))]
-    let _ = url;
-}
-
 fn to_parts(v: &Value) -> Vec<pptsplit::Part> {
     v["parts"]
         .as_array()
@@ -442,7 +434,7 @@ fn ppt_tools(app: &mut App, ui: &mut egui::Ui, i: usize, it: &Value) {
                     app.core.lock().notify(wp_core::i18n::tr("모아보기 그림을 만드는 중…"), "info");
                     hymns::run_bg(move || wp_core::pptsheets::build(&inp), |c, r| match r.and_then(|s| wp_core::pptsheets::save(c, &s).map(|d| (d, s.len()))) {
                         Ok((dir, n)) => {
-                            open_url(&dir.to_string_lossy());
+                            let _ = wp_core::trackd::open_path(&dir);
                             c.notify(wp_core::i18n::tr_args("모아보기 그림 {1}장을 '{2}' 에 저장했습니다. 채팅 AI 에 프롬프트와 함께 올리세요.", &[&n, &(dir.display())]), "ok");
                         }
                         Err(e) => c.notify(e, "error"),

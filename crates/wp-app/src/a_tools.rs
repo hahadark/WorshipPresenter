@@ -89,13 +89,7 @@ pub fn pick_folder(title: &str) -> Option<String> {
 }
 
 fn open_link(url: &str) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000).spawn();
-    }
-    #[cfg(not(windows))]
-    let _ = url;
+    let _ = wp_core::trackd::open_link(url);
 }
 
 /// 점검용: --open-a points|preservice|home

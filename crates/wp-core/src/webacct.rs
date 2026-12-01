@@ -253,21 +253,29 @@ pub fn cancel_login() {
     set_login(json!({ "phase": "idle" }));
 }
 
-/// 브라우저 다시 열기 (승인 화면 주소)
-pub fn reopen_browser() {
-    if let Some(u) = LOGIN.lock()["url"].as_str() {
-        open_browser(u);
-    }
+/// 브라우저 다시 열기 (승인 화면 주소). 실패하면 LOGIN["browserError"] 에 남긴다
+pub fn reopen_browser() -> Result<(), String> {
+    let url = LOGIN.lock()["url"].as_str().map(String::from);
+    let Some(u) = url else { return Ok(()) };
+    open_browser(&u)
 }
 
-fn open_browser(u: &str) {
-    if std::env::var_os("WP_NO_BROWSER").is_some() {
-        log::info!(target: "webacct", "점검: 브라우저를 열지 않음 (WP_NO_BROWSER)");
-        return;
-    }
-    if let Err(e) = crate::trackd::open_link(u) {
+fn open_browser(u: &str) -> Result<(), String> {
+    let r = crate::trackd::open_link(u);
+    let mut v = LOGIN.lock().clone();
+    if v["phase"] == "waiting" {
+        match &r {
+            Ok(()) => v["browserError"] = Value::Null,
+            Err(e) => {
+                log::warn!(target: "webacct", "브라우저를 열지 못함: {e}");
+                v["browserError"] = json!(e);
+            }
+        }
+        set_login(v);
+    } else if let Err(e) = &r {
         log::warn!(target: "webacct", "브라우저를 열지 못함: {e}");
     }
+    r
 }
 
 fn login_thread(core: &Shared, attempt: u64, base: &str) -> Result<(), String> {
@@ -297,7 +305,7 @@ fn login_thread(core: &Shared, attempt: u64, base: &str) -> Result<(), String> {
     let expires = v["expiresAt"].as_i64().unwrap_or(now_ms() + 300_000);
     *PENDING.lock() = Some((id.clone(), verifier.clone(), base.to_string()));
     set_login(json!({ "phase": "waiting", "code": v["code"], "url": approve, "expiresAt": expires, "port": port }));
-    open_browser(&approve);
+    let _ = open_browser(&approve);
     // 3) 브라우저가 루프백으로 올 때까지 (취소 · 만료 · 마무리 코드로 끝나면 그만)
     loop {
         if GEN.load(Ordering::SeqCst) != attempt || LOGIN.lock()["phase"] == "done" {
@@ -515,5 +523,36 @@ mod tests {
         assert_eq!(crate::cuelink::endpoint(&u), "https://w.example/c/sarang/cue/api/follow");
         *KEY.lock() = None;
         assert_eq!(current(&s2), None, "보관함 열쇠가 없으면 로그아웃");
+    }
+
+    #[test]
+    fn open_browser_failure_keeps_waiting_and_url_for_copy_fallback() {
+        let approve = "https://worshippresenter-web.hahadark-media.workers.dev/auth/desktop/approve?r=req_42&code=482910&from=desktop";
+        set_login(json!({ "phase": "waiting", "code": "482910", "url": approve, "expiresAt": now_ms() + 300_000 }));
+        let seen_url = std::sync::Arc::new(Mutex::new(String::new()));
+        let seen_url2 = seen_url.clone();
+        {
+            let _g = crate::trackd::override_link_opener(move |plan| {
+                *seen_url2.lock() = plan.url().to_string();
+                Err("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다.".into())
+            });
+            assert!(reopen_browser().is_err());
+        }
+        assert_eq!(seen_url.lock().as_str(), approve, "& 포함 주소가 그대로 전달됨");
+        let st = login_status();
+        assert_eq!(st["phase"], "waiting", "실패해도 로그인 대기 상태는 유지");
+        assert_eq!(st["url"], approve, "주소 복사용 전체 주소 유지");
+        assert_eq!(st["code"], "482910");
+        assert!(st["browserError"].as_str().unwrap_or("").contains("기본 브라우저"));
+
+        // 다시 열기가 성공하면 browserError 가 지워진다
+        {
+            let _g = crate::trackd::override_link_opener(|_| Ok(()));
+            assert!(reopen_browser().is_ok());
+        }
+        let st2 = login_status();
+        assert_eq!(st2["phase"], "waiting");
+        assert!(st2["browserError"].is_null(), "성공 시 오류 해제");
+        cancel_login();
     }
 }

@@ -403,3 +403,106 @@ fn 화면_1280x800_에서도_창과_분류가_화면_안에_든다() {
         }
     }
 }
+
+#[test]
+fn 웹계정_화면_설명과_자세히_도움말이_열린다() {
+    let _one = ONE.lock();
+    wp_core::webacct::cancel_login();
+    let mut h = open(Cat::Account);
+    let intro_before = seen("webacct-intro").expect("맨 위 기능 설명 상자");
+    assert!(seen("webacct-help").is_some(), "'자세히' 도움말 머리");
+    assert!(seen("webacct-login").is_some(), "로그인 단추");
+    press(&mut h, "webacct-help");
+    idle(&mut h, 3);
+    let intro_after = seen("webacct-intro").expect("펼친 뒤 설명 상자");
+    assert!(intro_after.height() > intro_before.height() + 40.0, "'자세히' 를 누르면 도움말이 펼쳐져야 함: before={} after={}", intro_before.height(), intro_after.height());
+}
+
+#[test]
+fn 웹계정_브라우저_열기_실패시_주소_표시와_복사로_물러선다() {
+    use std::io::{Read, Write};
+    let _one = ONE.lock();
+    wp_core::webacct::cancel_login();
+
+    // 가짜 웹판 승인 요청 서버 (실제 네트워크 · 실제 브라우저 없음)
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let base = format!("http://127.0.0.1:{port}");
+    let approve = format!("{base}/auth/desktop/approve?r=req_amp&code=482910&src=desktop");
+    let approve_srv = approve.clone();
+    let srv = std::thread::spawn(move || {
+        if let Ok((mut s, _)) = listener.accept() {
+            let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf);
+            let body = json!({
+                "id": "req_amp",
+                "code": "482910",
+                "url": approve_srv,
+                "expiresAt": wp_core::util::now_ms() + 300_000
+            })
+            .to_string();
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let _ = s.write_all(resp.as_bytes());
+        }
+    });
+
+    let captured = std::sync::Arc::new(parking_lot::Mutex::new(None::<wp_core::trackd::LinkLaunch>));
+    let captured2 = captured.clone();
+    let _guard = wp_core::trackd::override_link_opener(move |plan| {
+        *captured2.lock() = Some(plan.clone());
+        Err("기본 브라우저가 설정되어 있지 않거나 찾을 수 없습니다.".into())
+    });
+
+    let mut h = open(Cat::Account);
+    put(&h, &["webAccount", "url"], json!(base));
+    idle(&mut h, 2);
+    press(&mut h, "webacct-login");
+
+    // 로그인 스레드가 가짜 서버에서 응답 받고 가짜 브라우저 열기(실패)까지 마칠 때까지 기다림
+    for _ in 0..80 {
+        let st = wp_core::webacct::login_status();
+        if st["phase"] == "waiting" && st["browserError"].as_str().is_some_and(|e| !e.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let _ = srv.join();
+
+    // 탐색기가 아닌 기본 브라우저 길로, & 가 그대로 담긴 주소가 전달되었는지 확인
+    let plan = captured.lock().clone().expect("브라우저 열기가 호출되어야 함");
+    assert_eq!(plan.url(), approve, "& 가 든 주소가 그대로 전달됨");
+    assert!(!format!("{plan:?}").to_lowercase().contains("explorer"), "탐색기를 쓰지 않아야 함: {plan:?}");
+
+    idle(&mut h, 3);
+    assert!(seen("webacct-code").is_some(), "6자리 확인 코드 표시");
+    assert!(seen("webacct-fallback-url").is_some(), "실패 시 전체 주소 표시");
+    assert!(seen("webacct-reopen").is_some(), "브라우저 다시 열기 단추");
+
+    // [주소 복사] 단추를 누르면 & 가 든 전체 주소가 클립보드로 복사됨
+    let p = visible(&mut h, "webacct-copy-url");
+    front(&h);
+    let mut copied = None::<String>;
+    for evs in [
+        vec![Event::PointerMoved(p)],
+        vec![Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }],
+        vec![Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+    ] {
+        h.time += 0.05;
+        widgets::HOVER_SEEN.with(|m| m.borrow_mut().clear());
+        let app = &mut h.app;
+        let out = h.ctx.run_pass(
+            RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1600.0, 2600.0))), time: Some(h.time), events: evs, ..Default::default() },
+            |ctx| {
+                ctx.root_ui(|ui| app.ui_body(ui));
+            },
+        );
+        for cmd in out.platform_output.commands {
+            if let egui::OutputCommand::CopyText(t) = cmd {
+                copied = Some(t);
+            }
+        }
+    }
+    assert_eq!(copied.as_deref(), Some(approve.as_str()), "[주소 복사] 로 물러섰을 때 전체 주소가 복사되어야 함");
+    wp_core::webacct::cancel_login();
+}

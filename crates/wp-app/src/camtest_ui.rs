@@ -37,15 +37,7 @@ pub fn page_url(port: u16, token: &str, who: &str, id: &str, label: &str) -> Str
 }
 
 fn open_in_browser(url: &str) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000).spawn();
-    }
-    #[cfg(target_os = "macos")]
-    let _ = Command::new("open").arg(url).spawn();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = url;
+    let _ = wp_core::trackd::open_link(url);
 }
 
 fn stop_child(st: &mut St) {

@@ -221,7 +221,9 @@ impl App {
                     ui.label(rich(tr("프롬프트를 복사했습니다. 채팅 AI 에 붙여 넣고 답을 아래에 붙여 넣으세요."), 12.0, Weight::Regular, p.muted));
                     for (n, u) in [("ChatGPT", "https://chatgpt.com/"), ("Claude", "https://claude.ai/new"), ("Gemini", "https://gemini.google.com/app")] {
                         if ui.add(Btn::new(tr_args("{1} 열기", &[&n])).size(Size::Sm)).clicked() {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(u));
+                            if let Err(e) = wp_core::trackd::open_link(u) {
+                                st.fail(format!("{e} ({u})"));
+                            }
                         }
                     }
                 });

@@ -251,7 +251,9 @@ fn webedit(ui: &mut egui::Ui, core: &Shared) {
             ui.horizontal(|ui| {
                 copy_row(ui, "", u);
                 if ui.small_button(tr("열기")).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(u));
+                    if let Err(e) = wp_core::trackd::open_link(u) {
+                        core.lock().notify(format!("{e} ({u})"), "warn");
+                    }
                 }
             });
         }

@@ -26,8 +26,26 @@ struct St {
     confirm_logout: bool,
     refreshed: Option<std::time::Instant>,
     msg: String,
+    copied_at: Option<std::time::Instant>,
+    fallback_url: Option<(String, String)>,
 }
-static ST: Lazy<Mutex<St>> = Lazy::new(|| Mutex::new(St { manual: String::new(), confirm_logout: false, refreshed: None, msg: String::new() }));
+static ST: Lazy<Mutex<St>> = Lazy::new(|| Mutex::new(St { manual: String::new(), confirm_logout: false, refreshed: None, msg: String::new(), copied_at: None, fallback_url: None }));
+
+fn open_or_fallback(url: String) {
+    match wp_core::trackd::open_link(&url) {
+        Ok(()) => ST.lock().fallback_url = None,
+        Err(e) => ST.lock().fallback_url = Some((url, e)),
+    }
+}
+
+fn copy_url(ui: &egui::Ui, url: &str) {
+    ui.ctx().copy_text(url.to_string());
+    ST.lock().copied_at = Some(std::time::Instant::now());
+}
+
+fn recently_copied() -> bool {
+    ST.lock().copied_at.is_some_and(|t| t.elapsed().as_secs() < 4)
+}
 
 fn set(core: &Shared, f: impl FnOnce(&mut Value)) {
     let mut c = core.lock();
@@ -54,6 +72,78 @@ fn note(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).small().color(p.muted)).wrap());
 }
 
+fn step_guide(ui: &mut egui::Ui, text: &str) {
+    let p = crate::theme::pal();
+    ui.add(egui::Label::new(RichText::new(text).color(p.text2)).wrap());
+}
+
+fn url_fallback_box(ui: &mut egui::Ui, url: &str, err: &str, primary_copy: bool, copy_mark: &str, closable: bool) {
+    let p = crate::theme::pal();
+    egui::Frame::new()
+        .fill(p.panel2)
+        .stroke(egui::Stroke::new(1.0, p.warn))
+        .corner_radius(crate::theme::cr(crate::theme::Rad::Sm))
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if !err.is_empty() {
+                ui.add(egui::Label::new(RichText::new(tr_args("사유: {1}", &[&err])).small().color(p.warn)).wrap());
+            }
+            let r = ui.add(egui::Label::new(RichText::new(url).monospace().small().color(p.text)).wrap().selectable(true));
+            mark("webacct-fallback-url", r.rect);
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let kind = if primary_copy { BtnKind::Primary } else { BtnKind::Default };
+                let btn = ui.add(Btn::new(tr("주소 복사")).icon("copy").kind(kind).size(Size::Sm));
+                mark(copy_mark, btn.rect);
+                if btn.clicked() {
+                    copy_url(ui, url);
+                }
+                if recently_copied() {
+                    ui.label(RichText::new(tr("주소를 복사했습니다")).small().color(p.ok_text));
+                }
+                if closable && ui.add(Btn::new(tr("닫기")).size(Size::Sm)).clicked() {
+                    ST.lock().fallback_url = None;
+                }
+            });
+        });
+}
+
+/// 화면 맨 위 짧은 기능 설명 + '자세히' 도움말
+fn intro(ui: &mut egui::Ui, s: &Value) {
+    let p = crate::theme::pal();
+    let r = egui::Frame::new()
+        .fill(p.panel2)
+        .stroke(egui::Stroke::new(1.0, p.line))
+        .corner_radius(crate::theme::cr(crate::theme::Rad::Md))
+        .inner_margin(egui::Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(tr("웹판 계정으로 이 PC를 연결해 교회 자료와 중계 큐를 함께 쓰는 기능입니다.")).strong().color(p.text)).wrap());
+            ui.add_space(4.0);
+            note(ui, &tr("• 로그인하면: 송출 중인 곡과 절이 교회 중계 큐(카메라·스위처·찬양팀 화면)에 자동으로 따라가고, 같은 계정의 교회 자료와 연결됩니다."));
+            note(ui, &tr("• 로그인하지 않아도: 이 PC의 예배 송출, 성경 검색, 큐시트 기능은 모두 그대로 쓸 수 있습니다."));
+            ui.add_space(4.0);
+            let head = egui::CollapsingHeader::new(tr("자세히")).id_salt("webacct-help").show(ui, |ui| {
+                ui.add_space(2.0);
+                ui.label(RichText::new(tr("어떻게 연결하나요?")).small().strong().color(p.text));
+                note(ui, &tr("[웹 계정으로 로그인]을 누르면 기본 브라우저에 웹판 승인 화면이 열립니다. 웹판 계정(구글 등)으로 로그인하고, 이 화면에 뜬 숫자 6자리가 같은지 확인한 뒤 [허용]을 누르면 연결됩니다."));
+                ui.add_space(4.0);
+                ui.label(RichText::new(tr("비밀번호와 계정 안전")).small().strong().color(p.text));
+                note(ui, &tr("구글 비밀번호나 로그인 토큰은 이 PC에 저장하지 않습니다. 이 PC에서만 쓰는 연결 열쇠만 운영체제 보관함(Windows 자격 증명 · 맥 키체인)에 저장하며, 언제든 로그아웃하거나 웹판에서 연결을 끊을 수 있습니다."));
+                ui.add_space(4.0);
+                ui.label(RichText::new(tr("웹판 계정이 없다면?")).small().strong().color(p.text));
+                note(ui, &tr_args("웹판에서 무료로 교회를 만들거나, 교회 담당자에게 초대를 받아 시작할 수 있습니다. (웹판 주소: {1})", &[&webacct::base_url(s)]));
+                ui.add_space(4.0);
+                ui.label(RichText::new(tr("여러 PC에서 함께 쓰기")).small().strong().color(p.text));
+                note(ui, &tr("교회 방송실 PC, 목양실 PC, 집 PC 등에 각각 로그인해 같은 교회에 연결할 수 있습니다. 로그아웃해도 이 PC에 저장된 큐시트와 성경 자료는 지워지지 않습니다."));
+            });
+            mark("webacct-help", head.header_response.rect);
+        })
+        .response;
+    mark("webacct-intro", r.rect);
+}
+
 /// 보관함 이름 (화면 바닥 줄)
 fn vault_name() -> String {
     tr(if cfg!(target_os = "macos") { "맥 키체인에 보관 중" } else { "Windows 자격 증명에 보관 중" })
@@ -64,8 +154,10 @@ pub fn panel(ui: &mut egui::Ui, core: &Shared, extra: &mut dyn FnMut(&mut egui::
     let s = core.lock().settings.get().clone();
     let st = webacct::login_status();
     let phase = st["phase"].as_str().unwrap_or("idle").to_string();
+    intro(ui, &s);
+    ui.add_space(8.0);
     if webacct::logged_in(&s) && phase != "starting" && phase != "waiting" && phase != "exchanging" {
-        logged_in(ui, core, &s);
+        logged_in(ui, core, &s, &st);
     } else if matches!(phase.as_str(), "starting" | "waiting" | "exchanging") {
         waiting(ui, core, &st);
     } else {
@@ -92,7 +184,7 @@ fn logged_out(ui: &mut egui::Ui, core: &Shared, s: &Value, st: &Value) {
     let p = crate::theme::pal();
     sunken(ui, |ui| {
         ui.label(RichText::new(tr("로그인되어 있지 않습니다")).strong().color(p.text));
-        note(ui, &tr("기본 브라우저가 열려 구글 계정 등 웹판 계정으로 로그인합니다. 구글 비밀번호 · 토큰은 이 PC 에 저장되지 않으며, 이 PC 전용 열쇠만 이 PC 의 보관함(Windows 자격 증명 · 맥 키체인)에 둡니다."));
+        step_guide(ui, &tr("지금 할 일: 아래 [웹 계정으로 로그인]을 누르면 기본 브라우저에 승인 화면이 열립니다."));
         ui.add_space(6.0);
         let r = ui.add(Btn::new(tr("웹 계정으로 로그인")).icon("external-link").kind(BtnKind::Primary));
         mark("webacct-login", r.rect);
@@ -101,28 +193,49 @@ fn logged_out(ui: &mut egui::Ui, core: &Shared, s: &Value, st: &Value) {
         }
         let notice = s["webAccount"]["notice"].as_str().unwrap_or("");
         if !notice.is_empty() {
-            ui.label(RichText::new(notice).small().color(p.warn));
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(RichText::new(notice).small().color(p.warn)).wrap());
         }
         if st["phase"] == "error" {
+            ui.add_space(4.0);
             ui.add(egui::Label::new(RichText::new(st["error"].as_str().unwrap_or("")).small().color(p.danger_text)).wrap());
         }
-        note(ui, &tr_args("웹판 계정이 없다면 브라우저에서 무료 교회 만들기로 시작할 수 있습니다. 웹판 주소: {1}", &[&webacct::base_url(s)]));
     });
-    ui.add_space(4.0);
-    note(ui, &tr("로그인하지 않아도 이 PC 의 예배 송출 기능은 모두 그대로 됩니다."));
 }
 
 // ---------------- 1-B 로그인 중 ----------------
 fn waiting(ui: &mut egui::Ui, core: &Shared, st: &Value) {
     let p = crate::theme::pal();
+    let phase = st["phase"].as_str().unwrap_or("waiting");
+    let url = st["url"].as_str().unwrap_or("");
+    let browser_err = st["browserError"].as_str().unwrap_or("");
     sunken(ui, |ui| {
-        if st["phase"] == "starting" {
-            ui.label(RichText::new(tr("웹판에 로그인 요청을 만드는 중…")).strong());
+        if phase == "starting" {
+            ui.label(RichText::new(tr("로그인을 준비하고 있습니다")).strong().color(p.text));
+            step_guide(ui, &tr("지금 할 일: 웹판에 연결 요청을 보내는 중입니다. 잠시만 기다려 주세요."));
+            ui.add_space(6.0);
+            let r = ui.add(Btn::new(tr("취소")).size(Size::Sm));
+            mark("webacct-cancel", r.rect);
+            if r.clicked() {
+                webacct::cancel_login();
+            }
             return;
         }
-        ui.label(RichText::new(tr("기본 브라우저가 열렸습니다 — 아래 숫자를 확인해 주세요")).strong().color(p.text));
-        note(ui, &tr("브라우저에서 로그인한 뒤 '이 PC에서 워십프리젠터를 연결할까요?' 화면이 뜹니다. 아래 확인 코드가 같은지 보고 허용을 누르면 설치판으로 저절로 연결됩니다."));
-        ui.add_space(6.0);
+        if phase == "exchanging" {
+            ui.label(RichText::new(tr("연결을 마무리하는 중입니다")).strong().color(p.text));
+            step_guide(ui, &tr("지금 할 일: 브라우저 승인을 확인하고 이 PC를 연결하고 있습니다. 잠시만 기다려 주세요."));
+            return;
+        }
+        if browser_err.is_empty() {
+            ui.label(RichText::new(tr("브라우저에서 로그인을 마무리해 주세요")).strong().color(p.text));
+            step_guide(ui, &tr("지금 할 일: 열린 브라우저에서 로그인한 뒤, 아래 숫자 6자리가 같은지 확인하고 [허용]을 눌러 주세요."));
+        } else {
+            ui.label(RichText::new(tr("기본 브라우저를 열지 못했습니다 — 주소를 복사해서 직접 열어 주세요")).strong().color(p.warn));
+            step_guide(ui, &tr("지금 할 일: 아래 [주소 복사]를 눌러 크롬·엣지 같은 브라우저 주소창에 붙여 넣고, 숫자 6자리를 확인한 뒤 [허용]을 눌러 주세요."));
+            ui.add_space(6.0);
+            url_fallback_box(ui, url, browser_err, true, "webacct-copy-url", false);
+        }
+        ui.add_space(8.0);
         let code = st["code"].as_str().unwrap_or("");
         let shown = if code.len() == 6 { format!("{} — {}", &code[..3], &code[3..]) } else { code.to_string() };
         ui.horizontal(|ui| {
@@ -134,15 +247,22 @@ fn waiting(ui: &mut egui::Ui, core: &Shared, st: &Value) {
                 ui.label(RichText::new(tr("받는 주소: 127.0.0.1 (이 PC 안에서만)")).small().color(p.muted));
             });
         });
-        if st["phase"] == "exchanging" {
-            ui.label(RichText::new(tr("열쇠를 받는 중…")).small().color(p.text2));
-        }
+        ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.add(Btn::new(tr("브라우저 다시 열기")).icon("external-link").size(Size::Sm)).clicked() {
-                webacct::reopen_browser();
+            let reopen = ui.add(Btn::new(tr("브라우저 다시 열기")).icon("external-link").size(Size::Sm));
+            mark("webacct-reopen", reopen.rect);
+            if reopen.clicked() {
+                let _ = webacct::reopen_browser();
             }
-            if ui.add(Btn::new(tr("로그인 주소 복사")).icon("copy").size(Size::Sm)).clicked() {
-                ui.ctx().copy_text(st["url"].as_str().unwrap_or("").to_string());
+            if browser_err.is_empty() {
+                let copy = ui.add(Btn::new(tr("주소 복사")).icon("copy").size(Size::Sm));
+                mark("webacct-copy-url", copy.rect);
+                if copy.clicked() {
+                    copy_url(ui, url);
+                }
+                if recently_copied() {
+                    ui.label(RichText::new(tr("주소를 복사했습니다")).small().color(p.ok_text));
+                }
             }
             let r = ui.add(Btn::new(tr("취소")).size(Size::Sm));
             mark("webacct-cancel", r.rect);
@@ -173,7 +293,7 @@ fn waiting(ui: &mut egui::Ui, core: &Shared, st: &Value) {
 }
 
 // ---------------- 1-C 로그인 후 ----------------
-fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
+fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value, st: &Value) {
     let p = crate::theme::pal();
     let a = &s["webAccount"];
     // 열 때 교회 목록을 새로 (1분에 한 번, 따로 도는 스레드)
@@ -194,6 +314,22 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
     let conn = webacct::current(s);
     let who = a["who"].as_str().unwrap_or("");
     let role = conn.as_ref().map(|c| c.role.clone()).unwrap_or_default();
+    let custom_on = s["cueLink"]["enabled"].as_bool().unwrap_or(false);
+    let church_on = s["cueLink"]["church"].as_bool().unwrap_or(false);
+
+    // 승인 후 / 연결 상태 한 줄 안내
+    if st["phase"] == "done" {
+        step_guide(ui, &tr("이 PC가 웹 계정에 연결되었습니다. 아래에서 교회를 확인하고 중계 큐를 켜면 송출할 때 자동으로 따라갑니다."));
+        ui.add_space(4.0);
+    } else if conn.is_some() && webacct::can_send(&role) {
+        if church_on || custom_on {
+            step_guide(ui, &tr("연결됨: 예배를 송출하면 선택한 교회의 중계 큐가 자동으로 따라갑니다."));
+        } else {
+            step_guide(ui, &tr("지금 할 일: 아래에서 교회를 확인하고 [교회 중계 큐]를 켜면 송출하는 곡이 중계 화면에 바로 따라갑니다."));
+        }
+        ui.add_space(4.0);
+    }
+
     // 계정 줄
     egui::Frame::new().fill(p.panel2).stroke(egui::Stroke::new(1.0, p.line)).corner_radius(crate::theme::cr(crate::theme::Rad::Md)).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -234,7 +370,9 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
                         st.confirm_logout = true;
                     }
                     if role == "owner" && ui.add(Btn::new(tr("웹 주인 화면")).icon("external-link").size(Size::Sm)).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/owner", webacct::base_url(s))));
+                        drop(st);
+                        open_or_fallback(format!("{}/owner", webacct::base_url(s)));
+                        return;
                     }
                 }
             });
@@ -243,6 +381,11 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
     if ST.lock().confirm_logout {
         note(ui, &tr("로그아웃하면 이 PC 의 저장된 열쇠를 지우고 교회 중계 큐 · 클라우드 보내기를 멈춥니다 (PC 안 자료는 그대로)."));
     }
+    if let Some((u, err)) = ST.lock().fallback_url.clone() {
+        ui.add_space(6.0);
+        ui.label(RichText::new(tr("기본 브라우저를 열지 못했습니다 — 아래 주소를 복사해서 브라우저에 붙여 넣어 주세요")).small().color(p.warn));
+        url_fallback_box(ui, &u, &err, true, "webacct-fallback-copy", true);
+    }
     let msg = ST.lock().msg.clone();
     if !msg.is_empty() {
         ui.add(egui::Label::new(RichText::new(tr_args("웹판 확인 못 함: {1} (마지막으로 받은 목록으로 씀)", &[&msg])).small().color(p.warn)).wrap());
@@ -250,8 +393,6 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
     ui.add_space(8.0);
 
     // 로그인 뒤 한 번 묻기 (Q8): 교회 중계 큐로 바꿀까요?
-    let custom_on = s["cueLink"]["enabled"].as_bool().unwrap_or(false);
-    let church_on = s["cueLink"]["church"].as_bool().unwrap_or(false);
     if a["askCue"].as_bool().unwrap_or(false) && webacct::can_send(&role) && !(church_on && !custom_on) {
         sunken(ui, |ui| {
             ui.label(RichText::new(tr(if custom_on { "따로 띄운 외부 큐 대신 우리 교회 중계 큐로 바꿀까요?" } else { "송출하는 곡 · 부분을 우리 교회 중계 큐로 보낼까요?" })).strong());
@@ -349,7 +490,7 @@ fn logged_in(ui: &mut egui::Ui, core: &Shared, s: &Value) {
                     let open = ui.add(Btn::new(tr("중계 큐 주소 · QR 열기")).icon("external-link").size(Size::Sm).tooltip(tr("웹판 중계 큐: 큐시트 걸기 · 보기 화면 주소와 QR · 진행자 화면")));
                     mark("webacct-cue-open", open.rect);
                     if open.clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(u));
+                        open_or_fallback(u);
                     }
                 }
             });
