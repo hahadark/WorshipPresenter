@@ -243,35 +243,13 @@ pub fn show_cue(ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(id(SIDE), "cue".to_string()));
 }
 
-/// 큐시트 패널이 숨었거나 다른 탭 뒤에 있으면 앞으로 (Ctrl+B)
+/// 큐시트/성경 책 패널이 숨었거나 다른 탭 뒤에 있으면 앞으로 (Ctrl+B)
 pub fn reveal_cue_pane(app: &mut App) {
-    use wp_core::workspace::{Node, Pane};
-    fn walk(n: &mut Node) {
-        match n {
-            Node::Tabs { panes, active, collapsed } if panes.contains(&Pane::Cue) => {
-                *active = Pane::Cue;
-                *collapsed = false;
-            }
-            Node::Split { a, b, .. } => {
-                walk(a);
-                walk(b);
-            }
-            _ => {}
-        }
-    }
-    // (나) 고정 배치: 왼쪽 판을 펴고 '순서' 탭으로 (아래 독 배치 갱신은 옛 설정 호환용으로 남김)
+    use wp_core::workspace::Pane;
     app.pro_show_side();
-    let st = &mut app.workspace.state;
-    if !st.visible(Pane::Cue) {
-        st.toggle(Pane::Cue);
-    }
-    if let Some(n) = &mut st.layout {
-        walk(n);
-    }
-    for f in &mut st.floating {
-        let mut n = f.node();
-        walk(&mut n);
-        f.group = Some(n);
+    app.workspace.state.reveal(Pane::Books);
+    if !app.workspace.state.visible(Pane::Cue) {
+        app.workspace.state.reveal(Pane::Cue);
     }
 }
 

@@ -98,13 +98,25 @@ impl App {
         let mut fold = None;
         let mut set: Option<(&'static str, Value)> = None;
         let mut open_editor = false;
+        let mut detach_toggle = false;
+        let detached = self.workspace.state.visible(wp_core::workspace::Pane::SceneBar);
+        let locked = self.workspace.state.locked;
         ui.scope_builder(UiBuilder::new().max_rect(head.shrink2(Vec2::new(8.0, 2.0))).layout(Layout::left_to_right(Align::Center)).id_salt("scene-bar-head"), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            let r = ui.add(Btn::new(tr("화면 구성")).icon(if v.bar.folded { "chevron-right" } else { "chevron-down" }).size(Size::Sm).kind(Kind::Ghost)).on_hover_text(tr("단추 줄 접기 · 펴기"));
+            let r = ui.add(Btn::new(tr("화면 구성")).icon(if v.bar.folded { "chevron-right" } else { "chevron-down" }).size(Size::Sm).kind(Kind::Ghost)).on_hover_text(tr("단추 줄 접기 · 펴기 (오른쪽 클릭: 독립 패널로 떼기)"));
             widgets::mark("scene-bar-fold", r.rect);
             if r.clicked() {
                 fold = Some(!v.bar.folded);
             }
+            r.context_menu(|ui| {
+                ui.add_enabled_ui(!locked, |ui| {
+                    let lbl = if detached { tr("보기 판 아래로 붙이기") } else { tr("독립 패널로 떼기") };
+                    if ui.button(lbl).clicked() {
+                        detach_toggle = true;
+                        ui.close();
+                    }
+                });
+            });
             // 바꿀 출력
             let mut out = v.bar.output.clone();
             let items: Vec<(String, &str)> = v.outs.iter().map(|(k, n)| (k.clone(), n.as_str())).collect();
@@ -142,6 +154,9 @@ impl App {
         }
         if open_editor {
             crate::track_c::open_menu_id(self, "c:scenes");
+        }
+        if detach_toggle {
+            self.workspace.state.toggle(wp_core::workspace::Pane::SceneBar);
         }
         if v.bar.folded {
             if let Some((k, val)) = set {
@@ -280,6 +295,9 @@ impl App {
         }
         if open_editor {
             crate::track_c::open_menu_id(self, "c:scenes");
+        }
+        if detach_toggle {
+            self.workspace.state.toggle(wp_core::workspace::Pane::SceneBar);
         }
         if take {
             self.scene_take_ui();

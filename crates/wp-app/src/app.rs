@@ -546,7 +546,14 @@ impl App {
                 Act::OutputToggle => {
                     let port = c.port;
                     drop(c);
-                    let was = self.out.running(); if was { self.out.close() } else { self.out.open(port, self.monitor, false) } crate::trackd_ui::toggled(&self.core, was, !was); // [트랙 D] linkObs
+                    let was = self.out.running();
+                    if was {
+                        self.out.close()
+                    } else {
+                        self.out.open(port, self.monitor, false);
+                        self.workspace_on_output_started();
+                    }
+                    crate::trackd_ui::toggled(&self.core, was, !was); // [트랙 D] linkObs
                     continue;
                 }
                 Act::SetMonitor(m) => {
@@ -632,9 +639,46 @@ impl App {
         let st = serde_json::json!({ "shortcuts": st });
         // 바구니: Ctrl+Shift+B · Ctrl+Shift+1~9 · (바구니에 키보드가 있을 때) Delete·F2 — Ctrl+B·Ctrl+숫자·F2 보다 먼저
         self.basket_keys(ctx, &st);
+        // 작업공간(도킹) 단축키: Ctrl+Alt+1~9 · Ctrl+Alt+L/0/S/W — Ctrl+1~9(장면) 보다 먼저 받아야 Alt 조합이 안 먹힌다
+        if !typing {
+            const WS_NUMS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+            let slot = ctx.input_mut(|i| {
+                let mut hit = None;
+                i.events.retain(|e| {
+                    if hit.is_none() {
+                        if let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = e {
+                            if modifiers.command && modifiers.alt && !modifiers.shift {
+                                if let Some(n) = WS_NUMS.iter().position(|k| physical_key.as_ref() == Some(k)).or_else(|| WS_NUMS.iter().position(|k| k == key)) {
+                                    hit = Some(n);
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                    true
+                });
+                hit
+            });
+            if let Some(n) = slot {
+                self.workspace_select_slot(n);
+            }
+        }
         // 여러 장 고르기 키 (Esc·Delete·Ctrl+A·Ctrl+E) — 전역 Esc(보조 화면 끄기)보다 먼저
         if !typing { self.msel_keys(ctx, acts); }
         let mut on = |id: &str, def: &str| (!typing || crate::keys::safe_while_typing(&st, id, def)) && crate::keys::pressed(ctx, &st, id, def);
+        if on("workspaceLock", crate::workspace_ui::LOCK_KEY) {
+            self.workspace_toggle_lock();
+        }
+        if on("workspaceReset", crate::workspace_ui::RESET_KEY) {
+            self.workspace_reset_default();
+        }
+        if on("workspaceSave", crate::workspace_ui::SAVE_KEY) {
+            self.workspace.open = true;
+            self.workspace.focus_save_name = true;
+        }
+        if on("workspaceManage", crate::workspace_ui::MANAGE_KEY) {
+            self.workspace.open = true;
+        }
         if on("prevSlide", "F5") { acts.push(Act::Step(-1)) }
         if on("nextSlide", "F6") { acts.push(Act::Step(1)) }
         // 화면 구성 단추 줄: Shift+F9 전환 (F9 보다 먼저 받는다 — F9 단축키가 Shift 를 무시하고 먹지 않게)
@@ -2148,8 +2192,8 @@ impl App {
         }
         if let Some(a) = self.toast(&ctx, &s) { acts.push(a); }
         if std::mem::take(&mut self.editor_reveal) { self.reveal_editor_panel(); }
-        self.workspace_window(&ctx); // '배치' 창 (보기 메뉴): 큐시트 판 · 인스펙터 · 시간표 보이기, 크기 처음대로
-        self.pro_layout(ui, &s, &mut acts); // (나) 고정 배치 — prolayout_ui.rs (예전 독 작업공간 대신)
+        self.workspace_window(&ctx); // 작업공간 · 배치 관리 창 (보기 → 배치 · Ctrl+Alt+W)
+        self.dock_layout(ui, &s, &mut acts); // 자유 패널 배치(도킹) — 전문가 맥 1px 구분선 뼈대 위 workspace_ui.rs
         if std::mem::take(&mut self.editor_reveal) {
             self.reveal_editor_panel();
             ctx.request_repaint();
@@ -2237,6 +2281,9 @@ mod basket_ui_tests;
 #[cfg(test)]
 #[path = "viewers_tests.rs"]
 mod viewers_tests;
+#[cfg(test)]
+#[path = "docking_tests.rs"]
+mod docking_tests;
 #[cfg(test)]
 #[path = "chatscene_tests.rs"]
 mod chatscene_tests;

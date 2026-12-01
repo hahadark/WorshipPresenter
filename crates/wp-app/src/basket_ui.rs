@@ -105,7 +105,7 @@ pub(crate) struct BasketUi {
     ask: Option<(Ask, String)>,
     thumbs: HashMap<String, Thumb>,
     /// 끌면서 서랍 머리 위에 머문 시각 (잠깐 머물면 바구니가 열림)
-    hover_since: Option<f64>,
+    pub(crate) hover_since: Option<f64>,
     /// 큐시트에 방금 끼운 순서 id (잠깐 고른 색)
     pub inserted: Option<(String, f64)>,
 }
@@ -500,12 +500,52 @@ impl App {
         ctx.data(|d| d.get_temp::<bool>(Id::new("pro-tl-open"))).unwrap_or(!small)
     }
 
-    fn drawer_set_open(&self, ctx: &egui::Context, open: bool) {
+    pub(crate) fn drawer_set_open(&self, ctx: &egui::Context, open: bool) {
         ctx.data_mut(|d| d.insert_temp(Id::new("pro-tl-open"), open));
     }
 
     pub(crate) fn drawer_floating(&self) -> bool {
         layout_get(self, "drawerFloat") == true
+    }
+
+    pub(crate) fn set_drawer_floating(&self, on: bool) {
+        layout_set(self, "drawerFloat", json!(on));
+    }
+
+    /// 바구니 칸 크기 고르기 [작게 | 보통 | 크게] (도킹 머리에서도 공용)
+    pub(crate) fn basket_size_controls(&mut self, ui: &mut egui::Ui) {
+        let mut size = layout_get(self, "drawerSize").as_str().unwrap_or("m").to_string();
+        let was = size.clone();
+        let (a, b, c) = (tr("작게"), tr("보통"), tr("크게"));
+        let (_, cells) = widgets::segmented_cells(ui, &mut size, &[("s".to_string(), a.as_str()), ("m".to_string(), b.as_str()), ("l".to_string(), c.as_str())], widgets::SegStyle::TINY);
+        widgets::mark("basket-size-l", cells[2]);
+        if size != was {
+            layout_set(self, "drawerSize", json!(size));
+            layout_set(self, "drawerH", Value::Null);
+            ui.ctx().data_mut(|d| d.remove::<f32>(Id::new("basket-drawer-h")));
+        }
+    }
+
+    /// 바구니 · 시간표 머리 요약 글 (도킹 머리에서도 공용)
+    pub(crate) fn basket_summary_text(&self, s: &Snap, tab: Tab, open: bool, dragging: bool) -> String {
+        match tab {
+            Tab::Timeline => crate::timeline_ui::summary(self, s),
+            Tab::Basket => {
+                let c = self.core.lock();
+                let (a, b) = (c.basket_tiles(COMMON).len(), c.basket_tiles(SERVICE).len());
+                if dragging {
+                    tr("놓으면 바구니에 담깁니다 · Esc 취소")
+                } else if !open {
+                    tr_args("늘 쓰는 것 {1} · 이번 예배 {2}", &[&a, &b])
+                } else if a + b == 0 && c.basket_groups().is_empty() {
+                    tr("아직 담긴 것이 없습니다")
+                } else if c.direct_mode() {
+                    tr("누르면 바로 송출 · 끌어서 큐시트에 끼우기")
+                } else {
+                    tr("누르면 '다음' · 두 번 누르면 송출 · 끌어서 큐시트에 끼우기")
+                }
+            }
+        }
     }
 
     /// 아래 서랍 (prolayout 의 아래 판)

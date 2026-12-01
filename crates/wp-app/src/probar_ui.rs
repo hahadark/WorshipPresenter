@@ -293,6 +293,7 @@ const CLOCK_W: f32 = 104.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BarFit {
     pub toggles: bool,
+    pub ws_controls: bool,
     pub tool_label: bool,
     pub send_w: f32,
     pub send_kbd: bool,
@@ -306,6 +307,8 @@ pub(crate) struct BarFit {
 }
 
 impl BarFit {
+    /// 작업공간 고르기 + 잠금 자물쇠 폭 (76 + 2 + 30 + 4)
+    const WS_W: f32 = 112.0;
     pub(crate) fn tool_w(&self) -> f32 {
         if self.tool_label { (self.label_w + 12.0).max(56.0).ceil() } else { 36.0 }
     }
@@ -313,7 +316,12 @@ impl BarFit {
         if self.toggles { 12.0 + 30.0 + 2.0 + 30.0 } else { 0.0 }
     }
     fn right_w(&self) -> f32 {
-        self.search_w + 6.0 + 30.0 + if self.toggles { 2.0 + 30.0 + 2.0 + 30.0 } else { 0.0 } + 12.0
+        self.search_w
+            + 6.0
+            + 30.0
+            + if self.ws_controls { Self::WS_W } else { 0.0 }
+            + if self.toggles { 2.0 + 30.0 + 2.0 + 30.0 } else { 0.0 }
+            + 12.0
     }
     fn tp_w(&self) -> f32 {
         44.0 + 2.0 + self.send_w + 2.0 + 44.0
@@ -335,7 +343,7 @@ impl BarFit {
     }
 
     pub(crate) fn fit(w: f32, label_w: f32) -> BarFit {
-        let mut f = BarFit { toggles: true, tool_label: true, send_w: 150.0, send_kbd: true, clock: true, search_w: 260.0, gap: 12.0, lcd_w: 0.0, step: 0, label_w };
+        let mut f = BarFit { toggles: true, ws_controls: true, tool_label: true, send_w: 150.0, send_kbd: true, clock: true, search_w: 260.0, gap: 12.0, lcd_w: 0.0, step: 0, label_w };
         let ok = |f: &BarFit| f.fixed() + f.lcd_min() <= w;
         // 1 찾기칸을 줄여 맞출 수 있으면 거기까지만
         if !ok(&f) {
@@ -343,10 +351,11 @@ impl BarFit {
             let over = f.fixed() + f.lcd_min() - w;
             f.search_w = (260.0 - over).max(180.0);
         }
-        let steps: [fn(&mut BarFit); 8] = [
+        let steps: [fn(&mut BarFit); 9] = [
             |f| f.tool_label = false,
             |f| f.send_w = 118.0,
             |f| f.search_w = 140.0,
+            |f| f.ws_controls = false,
             |f| f.clock = false,
             |f| {
                 f.send_kbd = false;
@@ -395,7 +404,12 @@ impl App {
         let gap = fit.gap;
         let left_w = if fit.toggles { 12.0 + 30.0 + 2.0 + 30.0 } else { 0.0 };
         let search_w = fit.search_w;
-        let right_w = search_w + 6.0 + 30.0 + if fit.toggles { 2.0 + 30.0 + 2.0 + 30.0 } else { 0.0 } + 12.0;
+        let right_w = search_w
+            + 6.0
+            + 30.0
+            + if fit.ws_controls { BarFit::WS_W } else { 0.0 }
+            + if fit.toggles { 2.0 + 30.0 + 2.0 + 30.0 } else { 0.0 }
+            + 12.0;
         let tp_w = 44.0 + 2.0 + send_w + 2.0 + 44.0;
         let tools_w = tool_w * 4.0;
         let lcd_w = fit.lcd_w;
@@ -516,7 +530,7 @@ impl App {
             acts.push(Act::OutputToggle);
         }
 
-        // ---- 오른쪽: 찾기칸 · 찾기 옵션 · 설정 · 인스펙터
+        // ---- 오른쪽: 찾기칸 · 찾기 옵션 · [배치 고르기 ▾] · [자물쇠] · 설정 · 인스펙터
         let mut rx = bar.right() - 12.0 - 30.0;
         if fit.toggles {
             let ri = Rect::from_min_size(Pos2::new(rx, cy - 13.0), Vec2::new(30.0, 26.0));
@@ -530,6 +544,43 @@ impl App {
                 self.tc.settings.open = true;
             }
             rx -= 32.0;
+        }
+        if fit.ws_controls {
+            // 배치 잠금 자물쇠 (켜지면 밝은 무채색 고름 바탕)
+            let rl = Rect::from_min_size(Pos2::new(rx, cy - 13.0), Vec2::new(30.0, 26.0));
+            let locked = self.workspace.state.locked;
+            let lock_key = sk("workspaceLock", crate::workspace_ui::LOCK_KEY);
+            let lock_tip = if locked {
+                format!("{} ({lock_key})", tr("배치 잠김 — 누르면 잠금 해제"))
+            } else {
+                format!("{} ({lock_key})", tr("배치 잠금 — 예배 중 실수 방지"))
+            };
+            let lr_lock = icb(ui, rl, Id::new("pro-ws-lock"), "lock", locked, &lock_tip);
+            widgets::mark("pro-ws-lock", lr_lock.rect);
+            if lr_lock.clicked() {
+                self.workspace_toggle_lock();
+            }
+            rx -= 2.0 + 76.0;
+            // 작업공간 고르기 칩 [기본 ▾]
+            let rw = Rect::from_min_size(Pos2::new(rx, cy - 13.0), Vec2::new(76.0, 26.0));
+            let ws_resp = widgets::tip_auto(
+                ui.interact(rw, Id::new("pro-ws-menu"), Sense::click()),
+                &tr("작업공간 배치 고르기 · 저장 · 잠금 · 기본 복원"),
+            );
+            widgets::mark("pro-ws-menu", ws_resp.rect);
+            let hov = ws_resp.hovered();
+            let bg = if hov { theme::lift(p.raised) } else { p.raised };
+            ui.painter().rect_filled(rw, theme::cr(theme::Rad::Md), bg);
+            widgets::paint_bevel(ui, rw);
+            let wname = self.workspace.state.active_name();
+            let (g, _) = widgets::elide(ui, &wname, theme::font(11.5, Weight::SemiBold), p.text, rw.width() - 22.0);
+            ui.painter().galley(Pos2::new(rw.left() + 7.0, rw.center().y - g.size().y / 2.0), g, p.text);
+            icons::paint(ui, Rect::from_center_size(Pos2::new(rw.right() - 10.0, rw.center().y), Vec2::splat(11.0)), "chevron-down", p.muted);
+            if hov {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            self.workspace_popup_menu(&ws_resp);
+            rx -= 34.0;
         }
         let ro = Rect::from_min_size(Pos2::new(rx, cy - 13.0), Vec2::new(30.0, 26.0));
         let or = icb(ui, ro, Id::new("pro-search-opts"), "book-open", false, &tr("찾기 방식 · 성경 번역본 · 병행 번역"));
@@ -634,6 +685,15 @@ impl App {
             let r = r.on_hover_text(tr("미리보기: 누른 것이 '다음' 화면에 놓이고 송출 단추로 내보냄 · 바로 송출: 누르는 즉시 회중 화면에"));
             if r.changed() && pv != s.preview_mode {
                 acts.push(Act::TogglePreviewMode);
+            }
+            if self.workspace.state.locked {
+                let lock_key = crate::keys::label(self.core.lock().settings.get(), "workspaceLock", crate::workspace_ui::LOCK_KEY);
+                let txt = if lock_key.is_empty() {
+                    format!("· {}", tr("배치 잠김"))
+                } else {
+                    format!("· {} ({lock_key})", tr("배치 잠김"))
+                };
+                ui.add(egui::Label::new(theme::rich(txt, 11.0, Weight::Regular, p.muted)).selectable(false));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;

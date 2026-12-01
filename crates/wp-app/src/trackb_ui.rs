@@ -816,6 +816,7 @@ impl App {
         if !self.pro_inspector_visible() {
             self.pro_toggle_inspector();
         }
+        self.workspace.state.reveal(wp_core::workspace::Pane::Stage);
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("pro-ins-tab"), crate::prolayout_ui::InsTab::Stage));
     }
 

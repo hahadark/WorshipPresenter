@@ -616,7 +616,11 @@
   "sceneSlot6": "Ctrl+6",
   "sceneSlot7": "Ctrl+7",
   "sceneSlot8": "Ctrl+8",
-  "sceneSlot9": "Ctrl+9"
+  "sceneSlot9": "Ctrl+9",
+  "workspaceLock": "Ctrl+Alt+L",
+  "workspaceReset": "Ctrl+Alt+0",
+  "workspaceSave": "Ctrl+Alt+S",
+  "workspaceManage": "Ctrl+Alt+W"
  },
  "globalShortcuts": false,
  "reservedKeys": "",

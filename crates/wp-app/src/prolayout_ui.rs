@@ -210,7 +210,6 @@ impl App {
 
     /// 오른쪽 인스펙터: 머리 '인스펙터' + [글자 | 무대 | 미디어 | 소스], 그 아래 지금 다음(미리보기) 순서 이름
     fn pro_inspector(&mut self, ui: &mut egui::Ui, s: &Snap, acts: &mut Vec<Act>) {
-        let p = pal();
         // 안의 칸이 판을 밀어 넓히지 않게 (egui 옆 판은 내용 폭을 따라 커진다)
         let w = ui.available_width();
         ui.set_max_width(w);
@@ -237,31 +236,8 @@ impl App {
         });
         ui.data_mut(|d| d.insert_temp(id, tab));
         // .ititle: 굵은 이름 + 흐린 '종류 · 템플릿'
-        let deck = s.preview.as_ref().or(s.live.as_ref().map(|l| &l.deck));
         if tab == InsTab::Text {
-            let (title, sub) = match deck {
-                Some(d) => {
-                    let idx = d.passage["cueIndex"].as_i64().filter(|i| *i >= 0);
-                    let t = d.passage["itemTitle"].as_str().filter(|x| !x.is_empty()).or_else(|| d.passage["title"].as_str()).unwrap_or("");
-                    let ty = d.passage["itemType"].as_str().unwrap_or("bible");
-                    let tpl = s.templates.iter().find(|x| x.0 == s.active_main).map(|x| x.1.clone()).unwrap_or_default();
-                    (match idx { Some(i) => format!("{} {}", i + 1, t), None => t.to_string() }, format!("{} · {} '{}'", tr(crate::center_ui::type_name(ty)), tr("템플릿"), tpl))
-                }
-                // 고른 순서가 없으면 아래 칸은 지금 템플릿 전체를 고친다 — 그것을 머리에 밝힌다
-                None => {
-                    let tpl = s.templates.iter().find(|x| x.0 == s.active_main).map(|x| x.1.clone()).unwrap_or_default();
-                    (tr_args("템플릿 '{1}'", &[&tpl]), tr("고른 순서가 없어 템플릿 전체를 고칩니다 (이 템플릿을 쓰는 모든 순서)"))
-                }
-            };
-            egui::Frame::new().inner_margin(Margin { left: 12, right: 12, top: 9, bottom: 8 }).show(ui, |ui| {
-                ui.add(egui::Label::new(theme::ty(title, theme::Type::Title, p.text)).truncate().selectable(false));
-                ui.add_space(2.0);
-                let r = ui.add(egui::Label::new(theme::ty(sub.clone(), theme::Type::Small, p.muted)).truncate().selectable(false));
-                if r.hovered() {
-                    r.on_hover_text(sub);
-                }
-            });
-            ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, p.line));
+            self.inspector_text_head(ui, s);
         }
         ui.spacing_mut().item_spacing.y = 4.0;
         match tab {
@@ -284,8 +260,36 @@ impl App {
         }
     }
 
+    /// 인스펙터 '글자' 탭 상단 순서 이름 · 템플릿 표시 (.ititle)
+    pub(crate) fn inspector_text_head(&self, ui: &mut egui::Ui, s: &Snap) {
+        let p = pal();
+        let deck = s.preview.as_ref().or(s.live.as_ref().map(|l| &l.deck));
+        let (title, sub) = match deck {
+            Some(d) => {
+                let idx = d.passage["cueIndex"].as_i64().filter(|i| *i >= 0);
+                let t = d.passage["itemTitle"].as_str().filter(|x| !x.is_empty()).or_else(|| d.passage["title"].as_str()).unwrap_or("");
+                let ty = d.passage["itemType"].as_str().unwrap_or("bible");
+                let tpl = s.templates.iter().find(|x| x.0 == s.active_main).map(|x| x.1.clone()).unwrap_or_default();
+                (match idx { Some(i) => format!("{} {}", i + 1, t), None => t.to_string() }, format!("{} · {} '{}'", tr(crate::center_ui::type_name(ty)), tr("템플릿"), tpl))
+            }
+            None => {
+                let tpl = s.templates.iter().find(|x| x.0 == s.active_main).map(|x| x.1.clone()).unwrap_or_default();
+                (tr_args("템플릿 '{1}'", &[&tpl]), tr("고른 순서가 없어 템플릿 전체를 고칩니다 (이 템플릿을 쓰는 모든 순서)"))
+            }
+        };
+        egui::Frame::new().inner_margin(Margin { left: 12, right: 12, top: 9, bottom: 8 }).show(ui, |ui| {
+            ui.add(egui::Label::new(theme::ty(title, theme::Type::Title, p.text)).truncate().selectable(false));
+            ui.add_space(2.0);
+            let r = ui.add(egui::Label::new(theme::ty(sub.clone(), theme::Type::Small, p.muted)).truncate().selectable(false));
+            if r.hovered() {
+                r.on_hover_text(sub);
+            }
+        });
+        ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, p.line));
+    }
+
     /// 뷰어 머리 오른쪽 [둘 다 | 송출 중만] 구획 단추. 바꿨으면 새 값
-    fn viewer_mode_buttons(&self, ui: &mut egui::Ui, live_only: bool) -> Option<bool> {
+    pub(crate) fn viewer_mode_buttons(&self, ui: &mut egui::Ui, live_only: bool) -> Option<bool> {
         let mut v = live_only;
         let key = crate::keys::label(self.core.lock().settings.get(), "toggleViewers", VIEWERS_KEY);
         let (a, b) = (tr("둘 다"), tr("송출 중만"));
@@ -395,7 +399,7 @@ impl App {
     /// '송출 중만': 송출 뷰어를 가운데 판 오른쪽 칸(위에서 아래까지)에 작게 두고, 본문·편집이 왼쪽 전체 높이를 쓴다.
     /// (2026-11-27 비교: '뷰어 줄 높이만 줄이기' 보다 1000x640 · 1600x960 · 1920x1080 모두 본문 목록이 더 많이 보였다 — docs/viewer-single.md)
     /// 미리보기 모드면 송출 뷰어 아래에 노랑 '다음' 줄(작은 그림 · ◀ n/m ▶ · 오른쪽 클릭 = 미리보기 메뉴)을 둔다.
-    fn pro_center_live_only(&mut self, ui: &mut egui::Ui, s: &Snap, full: Rect, acts: &mut Vec<Act>) {
+    pub(crate) fn pro_center_live_only(&mut self, ui: &mut egui::Ui, s: &Snap, full: Rect, acts: &mut Vec<Act>) {
         let p = pal();
         let saved = self.core.lock().settings.get()["rsProLayout"]["liveW"].as_f64();
         let direct = self.core.lock().direct_mode();
@@ -423,8 +427,8 @@ impl App {
                     if !direct {
                         self.next_strip(ui, s, acts);
                     }
-                    // 화면 구성 단추 줄 (만든 구성이 있을 때만)
-                    let bar_h = crate::scenebar_ui::height(self);
+                    // 화면 구성 단추 줄 (만든 구성이 있고 독립 패널로 떼지 않았을 때만)
+                    let bar_h = if self.workspace.state.visible(wp_core::workspace::Pane::SceneBar) { 0.0 } else { crate::scenebar_ui::height(self) };
                     if bar_h > 0.0 {
                         ui.add_space(6.0);
                         let (br, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), bar_h), Sense::hover());

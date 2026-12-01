@@ -11,12 +11,13 @@ use std::collections::BTreeMap;
 use wp_core::core::Shared;
 use wp_core::i18n::{tr, tr_args};
 
-/// 보여 주는 차례 (송출 → 미리보기 → 큐시트 → 창)
-const ORDER: [&str; 35] = [
+/// 보여 주는 차례 (송출 → 미리보기 → 큐시트 → 창 · 배치)
+const ORDER: [&str; 39] = [
     "prevSlide", "nextSlide", "sendPreview", "sendNow", "toggleClear", "toggleOutputWindow", "outputOff",
     "sceneTake", "sceneSlot1", "sceneSlot2", "sceneSlot3", "sceneSlot4", "sceneSlot5", "sceneSlot6", "sceneSlot7", "sceneSlot8", "sceneSlot9",
     "previewPrevSlide", "previewNextSlide", "previewPrevVerse", "previewNextVerse", "previewChapterStart",
     "cuePrev", "cueNext", "cueEdit", "toggleEditor", "toggleViewers", "basketAdd",
+    "workspaceLock", "workspaceReset", "workspaceSave", "workspaceManage",
     "focusSearch", "openBooks", "openHistory", "quickText", "messages", "webLyrics", "printCue",
 ];
 

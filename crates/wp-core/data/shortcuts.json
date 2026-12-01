@@ -34,7 +34,11 @@
   "sceneSlot7": "화면 구성 단추 7 (다음 구성에 올리기)",
   "sceneSlot8": "화면 구성 단추 8 (다음 구성에 올리기)",
   "sceneSlot9": "화면 구성 단추 9 (다음 구성에 올리기)",
-  "sceneTake": "화면 구성 전환 (올려 둔 다음 구성 내보내기)"
+  "sceneTake": "화면 구성 전환 (올려 둔 다음 구성 내보내기)",
+  "workspaceLock": "배치 잠금 켜기 · 끄기",
+  "workspaceReset": "기본 배치로 되돌리기",
+  "workspaceSave": "현재 배치 이름으로 저장",
+  "workspaceManage": "작업공간 · 패널 관리 창"
  },
  "defaults": {
   "focusSearch": "Ctrl+K",
@@ -71,6 +75,10 @@
   "sceneSlot7": "Ctrl+7",
   "sceneSlot8": "Ctrl+8",
   "sceneSlot9": "Ctrl+9",
-  "sceneTake": "Shift+F9"
+  "sceneTake": "Shift+F9",
+  "workspaceLock": "Ctrl+Alt+L",
+  "workspaceReset": "Ctrl+Alt+0",
+  "workspaceSave": "Ctrl+Alt+S",
+  "workspaceManage": "Ctrl+Alt+W"
  }
 }
