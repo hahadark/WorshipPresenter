@@ -1,4 +1,4 @@
-# 바구니 (2026-12-01, 릴리스 전)
+# 바구니 (2.4.0)
 
 주 화면 아래 서랍 **[바구니 | 예배 시간표]**. 시안: 가지 `hahadark/basket-mockup` 의 `docs/proposals/basket/`
 ('정할 것' 8가지 모두 추천안). 그림: `docs/images/basket/` (가상 자료, 숨은 데스크톱에서 찍음).

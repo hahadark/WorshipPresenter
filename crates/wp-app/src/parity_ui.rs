@@ -417,12 +417,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let defaults = &wp_core::settings::SHORTCUTS["defaults"];
     let key_of = |id: &str| keys[id].as_str().or(defaults[id].as_str()).unwrap_or("").to_string();
     // (구획, [단축키 id 또는 고정 키 "=키|설명"])
-    const GROUPS: [(&str, &[&str]); 5] = [
+    const GROUPS: [(&str, &[&str]); 6] = [
         ("송출", &["sendPreview", "sendNow", "nextSlide", "prevSlide", "=Space|다음 슬라이드 (입력칸 밖)", "toggleClear", "toggleOutputWindow", "outputOff"]),
         ("미리보기", &["previewNextSlide", "previewPrevSlide", "previewNextVerse", "previewPrevVerse", "previewChapterStart"]),
         ("큐시트", &["cueNext", "cuePrev", "cueEdit", "toggleEditor", "=Ctrl+N|새 큐시트", "=Ctrl+E|슬라이드 편집", "=Ctrl+V|클립보드에서 붙여 넣기 (새 순서)", "=Ctrl+Z / Ctrl+Y|실행 취소 · 다시", "printCue"]),
         ("찾기 · 창", &["focusSearch", "openBooks", "openHistory", "webLyrics", "quickText", "messages", "toggleViewers", "=Alt+1~9|매크로"]),
         ("화면 구성", &["sceneSlot1", "sceneSlot2", "sceneSlot3", "sceneSlot4", "sceneSlot5", "sceneSlot6", "sceneSlot7", "sceneSlot8", "sceneSlot9", "sceneTake"]),
+        ("바구니 · 배치", &["basketAdd", "=Ctrl+Shift+1~9|바구니 칸 '다음'에 올리기", "workspaceLock", "workspaceReset", "workspaceSave", "workspaceManage", "=Ctrl+Alt+1~9|기본 · 저장한 배치 바꾸기"]),
     ];
     let listed: Vec<&str> = GROUPS.iter().flat_map(|g| g.1.iter().copied()).collect();
     crate::widgets_win::window(ctx, "shortcuts", tr("단축키"), [520.0, 620.0]).open(&mut open).show(ctx, |ui| {
