@@ -109,8 +109,8 @@ pub fn missing_file(core: &Core, r: &str) -> Option<String> {
         let p = percent_decode(q);
         return (!Path::new(&p).is_file()).then_some(p);
     }
-    if s.starts_with('/') {
-        return None; // 프로그램 안의 그림 (/shared/… · /hymn/…)
+    if ["/shared/", "/hymn/", "/hymnal/", "/outputs/", "/wpui/", "/lib/", "/api/"].iter().any(|p| s.starts_with(p)) {
+        return None; // 프로그램 안의 경로 (/shared/… · /hymn/… 등; 맥·리눅스의 절대 파일 경로 /Users/… 는 아래서 확인)
     }
     let p = PathBuf::from(s);
     (p.is_absolute() && !p.exists()).then(|| s.to_string())
