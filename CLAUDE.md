@@ -92,6 +92,13 @@ Electron 판 워십프리젠터(`F:\aside\WorshipCue`, 저장소 `hahadark/Worsh
 - 사관님 점검 안내 한 장: docs/check-2026-12-01.html (바로 송출 · 바구니 · 단추 줄/AI 채팅 · 웹 계정 화면).
 - parity · 캡처는 숨은 데스크톱(CreateDesktop)에서도 찍힌다.
 
+## 2026-12-01 2.4.0 공개 (바로 송출 고침 · 바구니 · AI 채팅/장면 단추 줄 · 웹 계정/교회 중계 큐 · 자유 패널 배치)
+
+- **2.4.0 공개 (2026-12-01)**: https://github.com/hahadark/WorshipPresenter/releases/tag/v2.4.0 (Latest, 태그 v2.4.0 = rust e81689e). 자산 4개(Setup.exe · Portable.zip · mac-arm64.dmg · latest.yml) 올린 것과 내려받은 것 SHA-256 같음, 공개 latest.yml = 2.4.0.
+- 시험: Windows wp-app 308 (1 제외) · wp-core 426 (22 제외) · wp-output 1, 맥 CI(run 46563849737) wp-app 307 (1 제외) · wp-core 421 (22 제외) · wp-output 1. parity 48/48 같은 글자 크기(화소 차 최대 4.294%).
+- 맥 CI 중 잡은 버그 셋: 같은 밀리초 `short_id` 충돌(순번 추가), 같은 밀리초 연속 송출 시 `trackd::on_send` 동작 누락(`pres.version` 비교로), 맥 절대 경로(`/Users/…`)가 `diagnose::missing_file` 에서 건너뛰어지던 일.
+- 이 PC 설치판: `%APPDATA%\WorshipPresenter-rs\data-backup-20261201-115905-before-2.4.0` 백업 뒤 2.4.0 설치, 숨은 데스크톱에서 실행(636ms · 로그 오류 0)·종료 확인. 큐시트 13개 · 외부 큐 연동(enabled · url · token) 값 그대로.
+
 ## 구조
 
 | 경로 | 내용 |
