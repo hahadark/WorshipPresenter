@@ -398,7 +398,7 @@ pub fn on_send(c: &mut Core) {
     // 큐시트 순서의 '송출할 때 자동으로' (item.actions)
     let ci = l.deck.passage["cueIndex"].as_i64().unwrap_or(-1);
     let basket = l.deck.passage["basket"].is_object();
-    if (ci < 0 && !basket) || std::mem::replace(&mut c.flow.last_actions, l.sent_at) == l.sent_at {
+    if (ci < 0 && !basket) || std::mem::replace(&mut c.flow.last_actions, c.pres.version) == c.pres.version {
         return;
     }
     // 바구니 칸(순서 통째)은 담을 때의 동작 그대로

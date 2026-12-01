@@ -109,11 +109,14 @@ pub fn iso_at(ms: i64) -> String {
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", y, mo, d, h, m, s, milli)
 }
 
-/// 짧은 무작위 id (Electron 판과 같은 base36 모양)
+static SHORT_ID_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// 짧은 무작위 id (Electron 판과 같은 base36 모양, 같은 밀리초 안에서도 겹치지 않게 순번을 붙임)
 pub fn short_id(prefix: &str) -> String {
     let n = now_ms() as u64;
-    let r: u32 = rand::random::<u32>();
-    format!("{}{}{}", prefix, to36(n), &to36(r as u64)[..3.min(to36(r as u64).len())])
+    let seq = SHORT_ID_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % (36 * 36);
+    let r = (rand::random::<u32>() as u64) % (36 * 36);
+    format!("{}{}{:0>2}{:0>2}", prefix, to36(n), to36(seq), to36(r))
 }
 
 pub fn to36(mut n: u64) -> String {
