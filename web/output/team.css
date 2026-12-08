@@ -1,0 +1,38 @@
+/* 사회석 진행표 · 찬양팀 패드 (보기 전용). 빨강 = 송출 중, 노랑 = 다음 */
+@font-face { font-family: 'Pretendard'; src: url('/shared/fonts/PretendardVariable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+:root { --bg: #111214; --panel: #1c1d20; --edge: #2e3035; --text: #f2f3f5; --sub: #a9aeb8; --live: #e5484d; --livebg: #3a1618; --next: #f2c21b; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-size: clamp(16px, 1.1vw + 11px, 26px); }
+header { display: flex; align-items: center; gap: .8em; padding: .5em 1em; border-bottom: 1px solid var(--edge); }
+header .cue { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.clock { font-variant-numeric: tabular-nums; font-size: 1.6em; font-weight: 800; }
+.timer { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 1.2em; padding: .05em .5em; border-radius: .3em; border: 1px solid var(--edge); }
+.timer.over { background: var(--livebg); color: #ff8a8d; }
+.msg { margin: .6em 1em 0; padding: .6em .8em; border-radius: .5em; background: #fff; color: #000; font-weight: 800; font-size: 1.35em; text-align: center; white-space: pre-wrap; }
+.conn { position: fixed; left: .8em; bottom: .8em; padding: .3em .7em; border-radius: .4em; background: var(--livebg); color: #ff9a9d; font-size: .85em; }
+h2 { margin: 0 0 .2em; font-size: .85em; font-weight: 700; color: var(--sub); }
+p { margin: 0; }
+
+/* 진행표 */
+.mc main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .7em; padding: .7em 1em; }
+.heads { display: grid; gap: .7em; }
+.card { background: var(--panel); border: 2px solid var(--edge); border-radius: .7em; padding: .7em .9em; }
+.card.now.on { border-color: var(--live); } .card.now.on h2 { color: #ff8a8d; }
+.card.next { border-color: var(--next); } .card.next h2 { color: var(--next); }
+.card .big { font-size: 1.75em; font-weight: 800; line-height: 1.25; }
+.card .sub { color: var(--sub); margin-top: .2em; }
+.list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--edge); border-radius: .7em; }
+.list li { display: grid; grid-template-columns: 2em 3.4em 1fr; gap: .5em; padding: .55em .7em; border-bottom: 1px solid var(--edge); border-left: .3em solid transparent; align-items: baseline; }
+.list li .n, .list li .t { color: var(--sub); font-variant-numeric: tabular-nums; }
+.list li .note { display: block; font-size: .8em; color: var(--sub); }
+.list li.done { opacity: .45; }
+.list li.now { background: var(--livebg); border-left-color: var(--live); font-weight: 800; }
+.list li.next { border-left-color: var(--next); }
+@media (min-width: 900px) and (orientation: landscape) {
+  .mc main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .heads { grid-template-rows: auto auto; align-content: start; overflow: hidden; }
+  .card .big { font-size: 2.4em; }
+}
+@media (max-height: 520px) and (orientation: landscape) { header { padding: .2em 1em; } .card .big { font-size: 1.3em; } .mc main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); } }

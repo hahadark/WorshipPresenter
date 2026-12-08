@@ -356,6 +356,12 @@
         "key": ""
       },
       {
+        "id": "d:team",
+        "label": "사회석 진행표",
+        "desc": "보기 전용 주소 · QR",
+        "key": ""
+      },
+      {
         "id": "d:phonecam",
         "label": "휴대폰 카메라",
         "desc": "QR 로 연결",

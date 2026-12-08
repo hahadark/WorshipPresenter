@@ -15,6 +15,8 @@ pub enum Tool {
     Lan,
     PhoneCam,
     WebEdit,
+    /// 사회석 진행표 (보기 전용 주소)
+    Team,
 }
 
 #[derive(Default)]
@@ -106,7 +108,7 @@ pub fn show(ctx: &egui::Context, core: &Shared) {
         let a: Vec<String> = std::env::args().collect();
         for (i, x) in a.iter().enumerate() {
             if x == "--tool" {
-                match a.get(i + 1).map(|s| s.as_str()) { Some("remote") => open(Tool::Remote), Some("trigger") => open(Tool::Trigger), Some("devices") => open(Tool::Devices), Some("lan") => open(Tool::Lan), Some("phonecam") => open(Tool::PhoneCam), Some("webedit") => open(Tool::WebEdit), _ => {} }
+                match a.get(i + 1).map(|s| s.as_str()) { Some("remote") => open(Tool::Remote), Some("trigger") => open(Tool::Trigger), Some("devices") => open(Tool::Devices), Some("lan") => open(Tool::Lan), Some("phonecam") => open(Tool::PhoneCam), Some("webedit") => open(Tool::WebEdit), Some("team") => open(Tool::Team), _ => {} }
             }
         }
     });
@@ -123,6 +125,7 @@ pub fn show(ctx: &egui::Context, core: &Shared) {
             Tool::Lan => "내부망 출력",
             Tool::PhoneCam => "휴대폰 카메라",
             Tool::WebEdit => "웹 편집기",
+            Tool::Team => "사회석 진행표",
         };
         // 떠 있는 창 기본 자리 (widgets::float_pos) · 제목 번역
         crate::widgets_win::window(ctx, title, wp_core::i18n::tr(title), [580.0, 540.0]).open(&mut keep).show(ctx, |ui| match t {
@@ -132,6 +135,7 @@ pub fn show(ctx: &egui::Context, core: &Shared) {
             Tool::Lan => lan(ui, core),
             Tool::PhoneCam => phonecam(ui, core),
             Tool::WebEdit => webedit(ui, core),
+            Tool::Team => team(ui, core),
         });
         if !keep {
             ST.lock().open.retain(|x| *x != t);
@@ -429,6 +433,39 @@ fn lan(ui: &mut egui::Ui, core: &Shared) {
     for (k, label) in [("main", "예배당 화면"), ("overlay", "투명 자막"), ("stage", "무대 화면")] {
         for u in st[k].as_array().into_iter().flatten() {
             copy_row(ui, label, u.as_str().unwrap_or(""));
+        }
+    }
+}
+
+/// 사회석 진행표: 보기 전용 주소. 다른 기기는 내부망 출력의 열쇠 주소로 연다
+fn team(ui: &mut egui::Ui, core: &Shared) {
+    use wp_core::i18n::tr;
+    let (st, port) = {
+        let mut c = core.lock();
+        (wp_core::lan::info(&mut c), c.port)
+    };
+    let mut en = st["enabled"].as_bool().unwrap_or(false);
+    ui.add(egui::Label::new(tr("사회자 · 반주자가 휴대폰 · 태블릿 · 모니터의 브라우저로 여는 보기 전용 화면입니다. 지금 순서 · 다음 순서 · 전체 순서와 시각 · 운영자 메시지가 보입니다.")).wrap());
+    ui.add(egui::Label::new(RichText::new(tr("운영자 메시지는 화면 → 무대 화면에서 보냅니다.")).small().color(crate::theme::pal().muted)).wrap());
+    if ui.checkbox(&mut en, tr("같은 와이파이의 기기에서 열기 (내부망 출력 켜기)")).changed() {
+        changed(core, |d| d["lanOutput"]["enabled"] = json!(en));
+    }
+    if en {
+        crate::firewall_ui::row(ui);
+    }
+    let err = st["error"].as_str().unwrap_or("");
+    if !err.is_empty() {
+        ui.colored_label(crate::theme::pal().danger_text, err);
+    }
+    for (k, label) in [("mc", "사회석 진행표")] {
+        crate::widgets::group_head(ui, &tr(label));
+        copy_row(ui, "이 PC", &format!("http://127.0.0.1:{port}/outputs/{k}"));
+        let urls: Vec<&str> = st[k].as_array().into_iter().flatten().filter_map(|u| u.as_str()).collect();
+        for u in &urls {
+            copy_row(ui, "다른 기기", u);
+        }
+        if let Some(u) = urls.first() {
+            qr(ui, u, 150.0);
         }
     }
 }

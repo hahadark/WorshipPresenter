@@ -37,6 +37,7 @@ pub mod parser;
 pub mod presentation;
 pub mod server;
 pub mod serviceset;
+pub mod teamview;
 pub mod settings;
 pub mod slides;
 pub mod textnorm;

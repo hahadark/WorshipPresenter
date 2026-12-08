@@ -185,13 +185,13 @@ impl Drop for ClientGuard {
 }
 
 fn render_event(core: &crate::core::Core, client: &str) -> Event {
-    let data = if client == "stage" { core.stage_payload() } else { core.output_payload(client) };
+    let data = if client == "stage" { core.stage_payload() } else if crate::teamview::is_view(client) { crate::teamview::payload(core, client) } else { core.output_payload(client) };
     Event::default().event("render").data(data.to_string())
 }
 
 async fn events(State(core): State<Shared>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     // 추가 출력(out-…, 로드맵 3단계)은 설정에 있을 때만. 모르는 이름은 예전처럼 예배당
-    let client = q.get("client").map(|s| s.as_str()).filter(|c| ["main", "overlay", "stage"].contains(c) || crate::outputs::find_extra(core.lock().settings.get(), c).is_some()).unwrap_or("main").to_string();
+    let client = q.get("client").map(|s| s.as_str()).filter(|c| ["main", "overlay", "stage"].contains(c) || crate::teamview::is_view(c) || crate::outputs::find_extra(core.lock().settings.get(), c).is_some()).unwrap_or("main").to_string();
     let ua = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
     let kind = if q.contains_key("window") { "window" } else if ua.to_lowercase().contains("obs") { "obs" } else { "browser" };
     let id = SEQ.fetch_add(1, Ordering::Relaxed) + 1;
@@ -204,14 +204,26 @@ async fn events(State(core): State<Shared>, Query(q): Query<HashMap<String, Stri
     let guard = ClientGuard { id, core: core.clone() };
     let stream = async_stream(move |yielder| async move {
         let _guard = guard;
+        // 진행표 · 패드: 큐시트를 고친 것(Ev::Ui)도 따라가되, 보이는 것이 같으면 다시 보내지 않는다
+        let view = crate::teamview::is_view(&client);
+        let mut shown = if view { crate::teamview::fingerprint(&core.lock(), &client) } else { String::new() };
         yielder.send(Ok(Event::default().retry(std::time::Duration::from_millis(1000)).comment("hi"))).await;
         yielder.send(Ok(first)).await;
         yielder.send(Ok(Event::default().event("hello").data(json!({ "id": id }).to_string()))).await;
         // [트랙 B] 그리기·강조: 접속하면 지금 것, 바뀌면 'draw' (무대 화면은 빼고)
-        if client != "stage" { let d = core.lock().draw_json(); if d["strokes"].as_array().is_some_and(|a| !a.is_empty()) || !d["spot"].is_null() { yielder.send(Ok(Event::default().event("draw").data(d.to_string()))).await; } }
+        let draws = client != "stage" && !view;
+        if draws { let d = core.lock().draw_json(); if d["strokes"].as_array().is_some_and(|a| !a.is_empty()) || !d["spot"].is_null() { yielder.send(Ok(Event::default().event("draw").data(d.to_string()))).await; } }
         loop {
             match rx.recv().await {
-                Ok(Ev::Draw) if client != "stage" => { // [트랙 B]
+                Ok(Ev::Ui) if view => {
+                    let now = crate::teamview::fingerprint(&core.lock(), &client);
+                    if now != shown {
+                        shown = now;
+                        let ev = render_event(&core.lock(), &client);
+                        if !yielder.send(Ok(ev)).await { break; }
+                    }
+                }
+                Ok(Ev::Draw) if draws => { // [트랙 B]
                     let d = core.lock().draw_json().to_string();
                     if !yielder.send(Ok(Event::default().event("draw").data(d))).await { break; }
                 }
@@ -321,6 +333,7 @@ pub fn output_routes(core: Shared) -> Router<Shared> {
         .route("/outputs/main", get(move || { let w = w1.clone(); async move { send_file(&w, "output/index.html").await } }))
         .route("/outputs/overlay", get(move || { let w = w2.clone(); async move { send_file(&w, "output/index.html").await } }))
         .route("/outputs/stage", get(move || { let w = w3.clone(); async move { send_file(&w, "output/stage.html").await } }))
+        .route("/outputs/mc", get({ let w = web.clone(); move || { let w = w.clone(); async move { send_file(&w, "output/mc.html").await } } })) // 사회석 진행표
         // 추가 출력 /outputs/out-… (로드맵 3단계)은 예배당 화면과 같은 페이지 — output.js 가 주소 끝 이름으로 자기 출력을 안다
         .route("/outputs/{*f}", get({ let w = web.clone(); move |State(c): State<Shared>, axum::extract::Path(f): axum::extract::Path<String>| { let w = w.clone(); async move { if crate::outputs::find_extra(c.lock().settings.get(), &f).is_some() { send_file(&w, "output/index.html").await } else { send_file(&w.join("output"), &f).await } } } }))
         .route("/shared/{*f}", get(move |axum::extract::Path(f): axum::extract::Path<String>| { let w = w4.clone(); async move { send_file(&w.join("shared"), &f).await } }))

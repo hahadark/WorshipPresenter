@@ -82,6 +82,7 @@ pub fn handle_menu(app: &mut App, id: &str) {
         }
         // 트랙 D 도구 창 (예전 임시 도구 단추)
         "d:remote" => crate::tools_ui::open(crate::tools_ui::Tool::Remote),
+        "d:team" => crate::tools_ui::open(crate::tools_ui::Tool::Team),
         "d:trigger" => crate::tools_ui::open(crate::tools_ui::Tool::Trigger),
         "d:devices" => crate::tools_ui::open(crate::tools_ui::Tool::Devices),
         "d:lan" => crate::tools_ui::open(crate::tools_ui::Tool::Lan),

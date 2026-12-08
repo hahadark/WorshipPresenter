@@ -1,4 +1,10 @@
 {
+  "사회석 진행표": "Service rundown",
+  "보기 전용 주소 · QR": "view-only address · QR",
+  "사회자 · 반주자가 휴대폰 · 태블릿 · 모니터의 브라우저로 여는 보기 전용 화면입니다. 지금 순서 · 다음 순서 · 전체 순서와 시각 · 운영자 메시지가 보입니다.": "A view-only page for the worship leader and accompanist, opened in a phone, tablet or monitor browser. It shows the current item, the next item, the whole order with times and the operator message.",
+  "운영자 메시지는 화면 → 무대 화면에서 보냅니다.": "Send the operator message from Screens → Stage display.",
+  "같은 와이파이의 기기에서 열기 (내부망 출력 켜기)": "Open from devices on the same Wi-Fi (turns on LAN output)",
+  "다른 기기": "Other devices",
   "비상용 예배 세트": "Emergency service set",
   "비상용 예배 세트 저장…": "Save emergency service set…",
   "비상용 예배 세트 열기…": "Open emergency service set…",
