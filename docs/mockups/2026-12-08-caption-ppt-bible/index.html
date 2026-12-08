@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>워십프리젠터 화면 시안 · 자막 디자인 · PPT 변환 · 줄 단위 넘기기</title>
+<style>
+:root{--bg:#1f1f21;--panel:#2a2a2c;--head:#323235;--line:#3c3c3f;--line2:#4a4a4e;--text:#e6e6e8;--text2:#c4c4c8;--muted:#9d9da3;--muted2:#6c6c72;--sunk:#1c1c1e;--sel:#58585c;--edge:#151516;--raised:#434346;--next:#f0c419;--next-bg:#4a4220;--live:#e5372e;--live-dk:#5a1d1a;--live-text:#ff6b62;--warn:#f39a5a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#161618;color:var(--text);font:13px/1.55 'Pretendard Variable',Pretendard,'Malgun Gothic','Apple SD Gothic Neo',sans-serif;word-break:keep-all}
+.page{max-width:1320px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:19px;margin-bottom:2px}
+h2{font-size:16px;margin:34px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:13px;margin:18px 0 6px}
+.sub{color:var(--muted)}
+nav{display:flex;gap:14px;margin-top:8px;flex-wrap:wrap}
+nav a{color:var(--text2)}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 10px}
+.how div{border-left:2px solid var(--line2);padding:1px 10px;color:var(--text2)}
+.how b{display:block;color:var(--text);font-size:12px}
+@media(max-width:800px){.how{grid-template-columns:1fr}}
+/* 앱 부품 */
+.scroll{overflow-x:auto}
+.win{background:var(--panel);border:1px solid #55555a;border-radius:6px;overflow:hidden;font-size:12.5px;line-height:18px;box-shadow:0 6px 24px #0008;min-width:900px}
+.title{display:flex;align-items:center;justify-content:space-between;height:30px;padding:0 12px;background:var(--head);border-bottom:1px solid var(--edge);font-weight:600;font-size:13px}
+.title i{font-style:normal;color:var(--muted)}
+.ph{display:flex;align-items:center;gap:8px;min-height:30px;padding:3px 12px;background:var(--head);border-bottom:1px solid var(--edge);font-weight:600;flex-wrap:wrap}
+.ph .r{margin-left:auto;font-weight:400}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;padding:0 10px;border-radius:4px;background:var(--raised);border:1px solid #55555a;color:var(--text);font:inherit;white-space:nowrap;cursor:default}
+button.btn{cursor:pointer}
+.btn.main{background:#e8e8ea;color:#1a1a1a;border-color:#e8e8ea;font-weight:600}
+.seg{display:inline-flex;background:var(--sunk);border-radius:4px;padding:1px;font-weight:400}
+.seg>*{padding:1px 10px;border-radius:3px;color:var(--text2);border:0;background:none;font:inherit;white-space:nowrap}
+.seg>button{cursor:pointer}
+.seg>.on{background:var(--sel);color:#fff}
+.field{display:inline-flex;align-items:center;height:24px;padding:0 8px;background:var(--sunk);border:1px solid var(--line2);border-radius:4px;white-space:nowrap}
+.drop::after{content:'▾';margin-left:10px;color:var(--muted)}
+.ck{display:inline-block;width:13px;height:13px;border:1px solid #777;border-radius:3px;background:var(--sunk);vertical-align:-2px;text-align:center;font-size:10px;line-height:11px;margin-right:5px}
+.ck.on{background:#d6d6da;color:#111;border-color:#d6d6da}.ck.on::after{content:'✓'}
+.foot{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--head);border-top:1px solid var(--edge)}
+.foot .r{margin-left:auto}
+.muted{color:var(--muted)}.warn{color:var(--warn)}
+.tag{display:inline-block;padding:0 5px;border-radius:3px;border:1px solid var(--line2);font-size:10.5px;line-height:15px;color:var(--text2);white-space:nowrap}
+.tag.w{border-color:var(--warn);color:var(--warn)}
+table{border-collapse:collapse;width:100%}
+th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:3px 8px;border-bottom:1px solid var(--line)}
+td{padding:4px 8px;border-bottom:1px solid #303033;height:28px;vertical-align:middle}
+tr.sel td{background:#47474b}
+/* 슬라이드 그림 */
+.scr{position:relative;container-type:inline-size;aspect-ratio:16/9;background:#000;overflow:hidden;color:#fff;line-height:1.45;text-align:center}
+.cam{background:radial-gradient(circle at 62% 34%,#c9a98a 0 4.2%,transparent 4.6%),radial-gradient(ellipse at 62% 62%,#2d3440 0 11%,transparent 11.5%),linear-gradient(#0000 68%,#4a3326 68.5%),linear-gradient(90deg,#6d5a49,#8c7660 45%,#5d4c3f)}
+.t{position:absolute;display:flex;flex-direction:column;justify-content:center}
+.ref{font-size:.62em;opacity:.85;color:#ffd978}
+/* 디자인 갤러리 */
+.gal{display:grid;grid-template-columns:1fr 330px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px}
+.card{border:2px solid transparent;border-radius:5px;background:var(--sunk);padding:3px;cursor:pointer;color:var(--text);font:inherit;text-align:left}
+.card:hover{border-color:#77777c}
+.card.on{border-color:var(--text)}
+.card .nm{display:flex;justify-content:space-between;gap:4px;padding:3px 3px 0;font-size:11.5px}
+.side{border-left:1px solid var(--edge);padding:10px 12px}
+.row{display:flex;gap:8px;align-items:center;margin-top:7px}
+.row>label{width:64px;color:var(--muted);text-align:right;font-size:11.5px;flex:none}
+/* 곡 비교 */
+.cmp{display:grid;grid-template-columns:210px 1fr}
+.songs{border-right:1px solid var(--edge)}
+.songs div{padding:4px 12px;border-bottom:1px solid #303033;display:flex;justify-content:space-between}
+.songs .on{background:#47474b}
+.pair{display:grid;grid-template-columns:34px 220px 1fr 1fr;gap:10px;padding:8px 12px;border-bottom:1px solid #303033;align-items:start}
+.box{background:var(--sunk);border:1px solid var(--line2);border-radius:4px;padding:4px 8px;min-height:100%;font-size:13px;line-height:20px}
+del{color:var(--warn);text-decoration:line-through}
+/* 줄 넘기기 */
+.main3{display:grid;grid-template-columns:250px 1fr 300px}
+.main3>div{border-right:1px solid var(--edge);min-width:0}
+.cue{display:flex;gap:8px;padding:4px 10px;border-bottom:1px solid #303033;white-space:nowrap;overflow:hidden}
+.cue.live{background:var(--live-dk);box-shadow:inset 3px 0 var(--live)}
+.cue.child{padding-left:30px;font-size:11.5px;color:var(--text2)}
+.cue .n{margin-left:auto;color:var(--muted)}
+.viewers{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}
+.viewers .lab{font-size:11.5px;font-weight:600;margin-bottom:4px}
+.vb{border:3px solid var(--live)}.vn{border:2px solid var(--next)}
+.pages{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 10px 10px}
+.pages .scr{border:2px solid transparent}.pages .live .scr{border-color:var(--live)}.pages .next .scr{border-color:var(--next)}
+.pages small{display:block;text-align:center;font-size:10.5px;color:var(--muted)}
+.steps{display:grid;grid-template-columns:90px repeat(4,1fr);gap:3px;padding:0 10px 10px;font-size:11.5px;text-align:center}
+.steps span{background:var(--sunk);border-radius:3px;padding:2px 4px}
+.steps span.h{background:none;text-align:right;color:var(--muted)}
+.steps .now{background:var(--live-dk);box-shadow:inset 0 0 0 1px var(--live)}
+.two{display:grid;grid-template-columns:1fr 260px;gap:14px;align-items:start;margin-top:12px}
+.phone{background:#111;border:7px solid #333;border-radius:24px;padding:10px;text-align:center}
+.phone .big{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:8px}
+.phone .big span{padding:16px 0;border-radius:8px;background:var(--raised);font-weight:600;font-size:14px}
+.phone .big span+span{background:#e8e8ea;color:#111}
+@media(max-width:1000px){.two{grid-template-columns:1fr}.phone{max-width:260px}}
+.opt>div{padding-left:18px;text-indent:-18px}.opt>div>*{text-indent:0}
+ul{padding-left:18px;color:var(--text2)}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>화면 시안: 자막 디자인 고르기 · PPT 찬양 변환 · 성경 줄 단위 넘기기</h1>
+<p class="sub">2026-12-08 · 워십프리젠터 Rust 판(전문가 테마) 기준 · 시안일 뿐이며 앱 코드는 바꾸지 않았습니다. 곡 제목·가사·교회 이름은 가상입니다. 성경 본문은 개역한글입니다.</p>
+<nav><a href="#s1">1. 자막 디자인 고르기</a><a href="#s2">2. PPT 찬양 → 텍스트 찬양</a><a href="#s3">3. 줄 단위 넘기기 · 단어 바꾸기</a><a href="#q">정할 것</a></nav>
+
+<!-- 1 -->
+<section id="s1">
+<h2>1. 자막 디자인 고르기</h2>
+<div class="how">
+ <div><b>어디서 여나</b>화면 메뉴 → ‘자막 디자인 고르기…’. 인스펙터 글자 탭의 템플릿 칸 옆 ‘디자인’ 단추로도 엽니다.</div>
+ <div><b>누르면</b>위에서 고른 출력(예배당 · OBS 성경 · OBS 찬송가)의 템플릿이 바로 바뀝니다. 송출 중이면 화면도 바로 바뀌고, ‘되돌리기’로 직전 모양에 돌아갑니다.</div>
+ <div><b>기존 템플릿과의 관계</b>카드는 템플릿입니다. 지금 있는 템플릿·테마를 그림으로 보여 주고 몇 가지를 더합니다. ‘세부 수정’은 지금의 템플릿 편집기를 엽니다. 기본 제공 모양을 고치면 ‘내 디자인’ 복사본이 생깁니다.</div>
+</div>
+<div class="scroll"><div class="win">
+ <div class="title">자막 디자인 고르기<i>✕</i></div>
+ <div class="ph">
+  <span class="seg" id="tabs"><button class="on" data-k="main">예배당 화면</button><button data-k="ov">OBS 성경</button><button data-k="ly">OBS 찬송가</button></span>
+  <span class="seg" id="filter"><button class="on" data-f="all">전체</button><button data-f="base">기본</button><button data-f="bc">방송형</button><button data-f="my">내 디자인</button></span>
+  <span class="r muted">미리보기 글: <span class="field drop">지금 고른 순서</span></span>
+ </div>
+ <div class="gal">
+  <div class="cards" id="cards"></div>
+  <div class="side">
+   <div class="muted" id="slot">예배당 화면에 적용됨</div>
+   <div class="scr" id="big" style="margin-top:4px"></div>
+   <div style="margin-top:8px;font-weight:600;font-size:14px" id="bigName"></div>
+   <div class="row"><label>글자 크기</label><span class="field">－</span><span class="field" id="size">72px</span><span class="field">＋</span></div>
+   <div class="row"><label>글꼴</label><span class="field drop" id="font">Malgun Gothic</span></div>
+   <div class="row"><label>장절 위치</label><span class="seg"><span class="on">위</span><span>아래</span><span>숨김</span></span></div>
+   <div class="row" style="flex-wrap:wrap"><button class="btn">세부 수정…</button><button class="btn">내 디자인으로 저장</button></div>
+   <div class="row muted" style="font-size:11.5px">순서에 따로 지정한 템플릿이 있으면 그 순서는 바뀌지 않습니다 (2개 순서).</div>
+  </div>
+ </div>
+ <div class="foot"><button class="btn" id="undo">되돌리기</button><span class="muted" id="last">카드를 누르면 바로 적용됩니다</span><span class="r"><span class="btn main">닫기</span></span></div>
+</div></div>
+<p class="sub" style="margin-top:6px">위 그림은 눌러 볼 수 있습니다. 탭마다 적용한 모양을 따로 기억합니다. ‘새’ 표시 카드는 이번에 더하는 모양이고, ‘기본’ · ‘방송형’은 지금 있는 템플릿·테마를 짧은 이름으로 보인 것입니다. 구세군 테마 5종은 ‘전체’ 아래쪽에 이어 붙입니다(그림에서는 생략).</p>
+</section>
+
+<!-- 2 -->
+<section id="s2">
+<h2>2. PPT 찬양 → 텍스트 찬양 일괄 변환</h2>
+<div class="how">
+ <div><b>어디서 여나</b>파일 메뉴 → ‘PPT 찬양 가져오기…’. 찬양 라이브러리 창의 ‘PPT에서’ 단추로도 엽니다. 폴더나 .pptx 여러 개를 끌어다 놓아도 됩니다.</div>
+ <div><b>누르면</b>파일을 읽기만 하고 목록을 먼저 보여 줍니다. 옵션을 바꾸면 목록과 비교 화면이 바로 다시 계산됩니다. ‘가져오기’를 눌러야 라이브러리에 저장됩니다.</div>
+ <div><b>안전장치</b>원본 PPT는 바꾸지 않습니다. 이미 있는 곡은 기본이 ‘건너뛰기’입니다. 가져온 묶음은 한 번에 되돌릴 수 있습니다. 글이 없는 PPT(악보 그림)는 빼고 알려 줍니다.</div>
+</div>
+<div class="scroll"><div class="win">
+ <div class="title">PPT 찬양 가져오기<i>✕</i></div>
+ <div class="ph"><span class="btn">폴더 고르기…</span><span class="btn">파일 고르기…</span><span class="field" style="font-weight:400">D:\찬양PPT (하위 폴더 포함)</span><span class="r muted">파일 42개 · 새 곡 35 · 겹침 5 · 글 없음 2</span></div>
+ <div style="display:grid;grid-template-columns:1fr 250px">
+  <div>
+   <table>
+    <tr><th style="width:34px"><span class="ck on"></span></th><th>파일 이름</th><th>뽑은 제목 (눌러서 고침)</th><th style="width:70px">슬라이드</th><th>상태</th><th style="width:130px">처리</th></tr>
+    <tr><td><span class="ck on"></span></td><td>01_새 아침의 노래.pptx</td><td>새 아침의 노래</td><td>6 → 5</td><td><span class="tag">새 곡</span></td><td class="muted">추가</td></tr>
+    <tr class="sel"><td><span class="ck on"></span></td><td>은혜의 강가에서(G).pptx</td><td>은혜의 강가에서 <span class="tag">G 조</span></td><td>8 → 7</td><td><span class="tag">새 곡</span></td><td class="muted">추가</td></tr>
+    <tr><td><span class="ck"></span></td><td>주의 길 따라.pptx</td><td>주의 길 따라</td><td>5</td><td><span class="tag w">같은 곡 있음 · 가사 96% 같음</span></td><td><span class="field drop">건너뛰기</span></td></tr>
+    <tr><td><span class="ck on"></span></td><td>감사의 제단_2부.pptx</td><td>감사의 제단</td><td>9 → 8</td><td><span class="tag w">제목만 같음 · 가사 41%</span></td><td><span class="field drop">둘 다 두기</span></td></tr>
+    <tr><td><span class="ck on"></span></td><td>무제1.pptx</td><td>빛으로 오신 주 <span class="tag">첫 줄에서</span></td><td>4</td><td><span class="tag">새 곡</span></td><td class="muted">추가</td></tr>
+    <tr><td><span class="ck"></span></td><td>313장 악보.pptx</td><td class="muted">—</td><td>3</td><td><span class="tag w">글 없음 (그림)</span></td><td class="muted">가져올 수 없음</td></tr>
+   </table>
+   <div class="muted" style="padding:5px 12px">… 36개 더 · 줄을 누르면 아래 비교 화면이 열립니다.</div>
+  </div>
+  <div class="opt" style="border-left:1px solid var(--edge);padding:8px 12px">
+   <b>자동 정리</b>
+   <div style="margin-top:5px"><span class="ck on"></span>슬라이드마다 반복되는 제목 빼기</div>
+   <div><span class="ck on"></span>쪽번호 빼기 (1/6, - 2 -)</div>
+   <div><span class="ck on"></span>저작권 줄은 가사에서 빼고 곡 정보로</div>
+   <div><span class="ck on"></span>빈 슬라이드·제목만 있는 장 빼기</div>
+   <div><span class="ck"></span>똑같은 후렴은 한 번만 두고 부를 순서 만들기</div>
+   <div style="margin-top:8px" class="muted">한 장의 줄 수</div>
+   <div><span class="seg"><span class="on">PPT 그대로</span><span>2줄</span><span>4줄</span></span></div>
+  </div>
+ </div>
+ <div class="foot"><span class="muted">고른 곡 39개</span><span class="r"><span class="btn">취소</span> <span class="btn main">39곡 가져오기</span></span></div>
+</div></div>
+
+<h3>한 곡을 눌렀을 때: 슬라이드별 비교</h3>
+<div class="scroll"><div class="win">
+ <div class="title">은혜의 강가에서 · 추출 글 비교<i>✕</i></div>
+ <div class="cmp">
+  <div class="songs">
+   <div>새 아침의 노래<span class="muted">5</span></div><div class="on">은혜의 강가에서<span class="muted">7</span></div><div>주의 길 따라<span class="warn">겹침</span></div><div>감사의 제단<span class="warn">겹침</span></div><div>빛으로 오신 주<span class="muted">4</span></div>
+  </div>
+  <div>
+   <div class="pair" style="padding-top:4px;padding-bottom:4px;color:var(--muted);font-size:11.5px"><span>장</span><span>원본 슬라이드</span><span>PPT에 있는 글 (빠지는 줄 표시)</span><span>가져올 가사 (바로 고칠 수 있음)</span></div>
+   <div class="pair"><span>1</span><div class="scr" style="background:#12213f;"><div class="t" style="font-size:6cqw;inset:0">은혜의 강가에서<br><small style="font-size:.6em;opacity:.7">○○교회 찬양팀</small></div></div><div class="box"><del>은혜의 강가에서</del><br><del>○○교회 찬양팀</del></div><div class="box muted">제목 장 — 가져오지 않음</div></div>
+   <div class="pair"><span>2</span><div class="scr" style="background:#12213f;"><div class="t" style="font-size:5.2cqw;inset:0"><small style="font-size:.6em;opacity:.6">은혜의 강가에서</small>잔잔한 물가로 나를 이끄사<br>지친 내 마음 쉬게 하시네</div><div style="position:absolute;right:3%;bottom:2%;font-size:.7em;opacity:.7">1/6</div></div><div class="box"><del>은혜의 강가에서</del><br>잔잔한 물가로 나를 이끄사<br>지친 내 마음 쉬게 하시네<br><del>1/6</del></div><div class="box">잔잔한 물가로 나를 이끄사<br>지친 내 마음 쉬게 하시네</div></div>
+   <div class="pair"><span>3</span><div class="scr" style="background:#12213f;"><div class="t" style="font-size:5.2cqw;inset:0">(후렴) 은혜의 강이 흐르네<br>내 안에 넘쳐 흐르네</div><div style="position:absolute;left:0;right:0;bottom:2%;font-size:.65em;opacity:.7">© 2020 홍길동. 허락받고 사용</div></div><div class="box"><del>(후렴)</del> 은혜의 강이 흐르네<br>내 안에 넘쳐 흐르네<br><del>© 2020 홍길동. 허락받고 사용</del></div><div class="box"><span class="tag">후렴</span><br>은혜의 강이 흐르네<br>내 안에 넘쳐 흐르네</div></div>
+  </div>
+ </div>
+ <div class="foot"><span class="muted">저작권: © 2020 홍길동 → 곡 정보에 저장 (사용 기록에 쓰임)</span><span class="r"><span class="btn">이 줄은 남기기</span> <span class="btn">‹ 이전 곡</span> <span class="btn">다음 곡 ›</span> <span class="btn main">목록으로</span></span></div>
+</div></div>
+</section>
+
+<!-- 3 -->
+<section id="s3">
+<h2>3. 성경 줄 단위 넘기기 · 단어 바꾸기</h2>
+<div class="how">
+ <div><b>어디서 여나</b>인스펙터 글자 탭의 ‘분할’ 아래 ‘긴 절 끊기’. 기본값은 설정에서, 순서마다 다르게도 둘 수 있습니다. 단어 바꾸기는 편집 메뉴 → ‘단어 바꾸기…’.</div>
+ <div><b>누르면</b>한 절이 화면 줄 수에 따라 여러 장으로 나뉩니다. 큐시트에 ‘4장’처럼 보이고, 미리보기 아래에 장 그림이 생깁니다. 템플릿이나 글자 크기를 바꾸면 다시 나눕니다.</div>
+ <div><b>넘기기</b>F6(다음) · F5(이전) · 리모컨 단추가 줄 묶음 하나씩 움직입니다. 절의 마지막 묶음 다음은 다음 절 첫 묶음입니다.</div>
+</div>
+<div class="scroll"><div class="win">
+ <div class="title">워십프리젠터 — 주일 예배 (○○교회)<i>F5 이전 · F6 다음</i></div>
+ <div class="main3">
+  <div>
+   <div class="ph">큐시트</div>
+   <div class="cue">3 교독문<span class="n">6장</span></div>
+   <div class="cue">4 대표 기도 <span class="muted">홍길동 집사</span></div>
+   <div class="cue live">5 <b>성경봉독</b> 롬 8:38-39<span class="n" style="color:var(--live-text)">2/4</span></div>
+   <div class="cue child">38절<span class="tag">2장</span><span class="n">● ◉</span></div>
+   <div class="cue child">39절<span class="tag">2장</span><span class="n">○ ○</span></div>
+   <div class="cue">6 찬양대<span class="n">5장</span></div>
+   <div class="cue">7 설교<span class="n">12장</span></div>
+  </div>
+  <div>
+   <div class="viewers">
+    <div><div class="lab" style="color:var(--next)">다음 · 39절 1/2 <span class="muted">(방송 화면 보기)</span></div><div class="scr vn" style=""><div class="t" style="font-size:4.6cqw;inset:6% 8%"><span class="ref">로마서 8:39</span>높음이나 깊음이나 … 피조물이라도<br>우리를 우리 주 그리스도 예수 안에 있는</div></div></div>
+    <div><div class="lab" style="color:var(--live-text)">송출 중 · 38절 2/2</div><div class="scr vb" style=""><div class="t" style="font-size:4.6cqw;inset:6% 8%"><span class="ref">로마서 8:38</span>권세자들이나 현재 일이나<br>장래 일이나 능력이나</div></div></div>
+   </div>
+   <div class="pages" style="font-size:12px">
+    <div><div class="scr" style=""><div class="t" style="font-size:5cqw;inset:5%">내가 확신하노니 사망이나<br>생명이나 천사들이나</div></div><small>38절 1/2</small></div>
+    <div class="live"><div class="scr" style=""><div class="t" style="font-size:5cqw;inset:5%">권세자들이나 현재 일이나<br>장래 일이나 능력이나</div></div><small>38절 2/2</small></div>
+    <div class="next"><div class="scr" style=""><div class="t" style="font-size:5cqw;inset:5%">높음이나 깊음이나 …<br>우리 주 그리스도 예수 안에 있는</div></div><small>39절 1/2</small></div>
+    <div><div class="scr" style=""><div class="t" style="font-size:5cqw;inset:5%">하나님의 사랑에서<br>끊을 수 없으리라</div></div><small>39절 2/2</small></div>
+   </div>
+   <div class="steps">
+    <span class="h">F6 누름</span><span>1</span><span class="now">2</span><span>3</span><span>4</span>
+    <span class="h">방송 (2줄)</span><span>38절 1/2</span><span class="now">38절 2/2</span><span>39절 1/2</span><span>39절 2/2</span>
+    <span class="h">예배당 (4줄)</span><span style="grid-column:span 2" class="now">38절 전체</span><span style="grid-column:span 2">39절 전체</span>
+   </div>
+  </div>
+  <div>
+   <div class="ph">인스펙터<span class="r seg"><span class="on">글자</span><span>무대</span><span>미디어</span></span></div>
+   <div style="padding:6px 12px 10px">
+    <div class="row"><label>분할</label><span class="field drop">한 절씩</span></div>
+    <div class="row"><label></label><b>긴 절 끊기</b></div>
+    <div class="row"><label>예배당</label><span class="seg"><span>끔</span><span>1</span><span>2</span><span>3</span><span class="on">4줄</span></span></div>
+    <div class="row"><label>방송</label><span class="seg"><span>끔</span><span>1</span><span class="on">2줄</span><span>3</span><span>4</span></span></div>
+    <div class="row"><label>넘기기</label><span class="seg"><span class="on">방송 기준</span><span>예배당 기준</span></span></div>
+    <div class="row"><label></label><span class="muted" style="font-size:11.5px">다른 화면은 같은 글이 있는 장을<br>그대로 두고 따라옵니다.</span></div>
+    <div class="row"><label>끊는 곳</label><span><span class="ck on"></span>낱말 중간은 끊지 않음<br><span class="ck on"></span>마지막 장 한 줄만 남지 않게</span></div>
+    <div class="row"><label>단어 바꾸기</label><span><span class="ck on"></span>사용 (3개)</span><span class="btn">편집…</span></div>
+   </div>
+  </div>
+ </div>
+</div></div>
+
+<div class="two">
+ <div>
+  <h3 style="margin-top:0">단어 바꾸기 창</h3>
+  <div class="scroll"><div class="win" style="min-width:680px">
+   <div class="title">단어 바꾸기<i>✕</i></div>
+   <div class="ph"><span><span class="ck on"></span>단어 바꾸기 사용</span><span class="r"><span class="btn">＋ 낱말 추가</span> <span class="btn">가져오기…</span> <span class="btn">내보내기…</span></span></div>
+   <table>
+    <tr><th style="width:44px">켜기</th><th>바꿀 말</th><th></th><th>띄울 말</th><th>대상</th><th>화면</th><th style="width:30px"></th></tr>
+    <tr><td><span class="ck on"></span></td><td>저를 믿는</td><td class="muted">→</td><td>그를 믿는</td><td><span class="field drop">성경</span></td><td><span class="field drop">모두</span></td><td class="muted">✕</td></tr>
+    <tr class="sel"><td><span class="ck on"></span></td><td>멸망치</td><td class="muted">→</td><td>멸망하지</td><td><span class="field drop">성경</span></td><td><span class="field drop">모두</span></td><td class="muted">✕</td></tr>
+    <tr><td><span class="ck on"></span></td><td>목사</td><td class="muted">→</td><td>사관</td><td><span class="field drop">공지·자막</span></td><td><span class="field drop">모두</span></td><td class="muted">✕</td></tr>
+    <tr><td><span class="ck"></span></td><td>하나님</td><td class="muted">→</td><td>하느님</td><td><span class="field drop">성경·찬양</span></td><td><span class="field drop">방송만</span></td><td class="muted">✕</td></tr>
+   </table>
+   <div style="padding:8px 12px">
+    <div class="muted" style="font-size:11.5px">시험해 보기 · 요한복음 3:16 (바뀌는 곳 노랑 밑줄)</div>
+    <div class="box" style="margin-top:3px">하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 <u style="text-decoration-color:var(--next)">그를 믿는</u> 자마다 <u style="text-decoration-color:var(--next)">멸망하지</u> 않고 영생을 얻게 하려 하심이니라</div>
+   </div>
+   <div class="foot"><span class="muted">성경·찬양 원문은 바꾸지 않고 화면에 띄울 때만 바꿉니다. 위에서부터 차례로 적용합니다.</span><span class="r"><span class="btn">취소</span> <span class="btn main">저장</span></span></div>
+  </div></div>
+ </div>
+ <div>
+  <h3 style="margin-top:0">휴대폰 리모컨</h3>
+  <div class="phone">
+   <div class="muted">성경봉독 · 로마서 8:38</div>
+   <div style="font-weight:600;color:var(--live-text)">38절 2/2 · 전체 2/4</div>
+   <div class="box" style="text-align:center;margin-top:6px">권세자들이나 현재 일이나<br>장래 일이나 능력이나</div>
+   <div class="muted" style="font-size:11.5px;margin-top:6px">다음: 39절 1/2 · 높음이나 깊음이나 …</div>
+   <div class="big"><span>이전</span><span>다음</span></div>
+  </div>
+  <p class="sub" style="margin-top:6px">이전·다음은 F5·F6과 같습니다.</p>
+ </div>
+</div>
+</section>
+
+<section id="q">
+<h2>정할 것</h2>
+<ul>
+ <li>예배당과 방송의 줄 수가 다르면 장 수도 다릅니다. 시안은 ‘한쪽 기준으로 넘기고 다른 쪽은 따라온다’로 그렸습니다. 두 화면의 끊는 곳이 어긋나면 다른 쪽은 지금 장의 첫 글자가 있는 장을 보입니다.</li>
+ <li>‘긴 절 끊기’는 절 단위 분할(자동 · 한 절씩 · 2~4절씩)과 따로 둡니다. 2절씩 묶은 뒤 줄 수가 넘으면 다시 끊습니다.</li>
+ <li>기본 제공 템플릿을 고칠 때 복사본을 만드는 것은 지금 동작과 다를 수 있어 구현 전에 확인이 필요합니다.</li>
+</ul>
+</section>
+</div>
+<script>
+// 자막 디자인 카드: [이름, 묶음, 글자 크기(px), 예배당 {bg, 글 자리, 글 모양}, 방송 {글 자리, 글 모양}]
+const S='text-shadow:0 .08em .3em #000a;', serif="font-family:'Noto Serif KR','Nanum Myeongjo',Batang,serif;";
+const P=[
+ ['기본 흰 글씨','base',72,['#000','inset:8% 9%',''],['left:6%;right:6%;bottom:6%','font-weight:600;'+S]],
+ ['큰 가운데','base',96,['#000','inset:5% 5%','font-size:1.3em;font-weight:700;'],['left:5%;right:5%;bottom:5%','font-size:1.2em;font-weight:700;'+S]],
+ ['하단 자막','base',54,['#0b1022','left:8%;right:8%;bottom:7%',''],['left:8%;right:8%;bottom:5%','-webkit-text-stroke:.12em #000;paint-order:stroke fill;']],
+ ['전체 폭 하단 띠','bc',42,['linear-gradient(#1f6fd1,#0a2f6b)','inset:8%',''],['left:0;right:0;bottom:4%','background:#082240e0;padding:2% 5%;text-align:left;font-size:.85em;']],
+ ['반투명 상자','new',64,['linear-gradient(#26303a,#0e1216)','inset:18% 8%','background:#0008;border-radius:2cqw;padding:3%;'],['left:7%;right:7%;bottom:6%','background:#000a;border-radius:1.5cqw;padding:2%;']],
+ ['그라데이션 상자','bc',72,['radial-gradient(at 30% 30%,#2b3f8f,#0a1030)','inset:8%','font-weight:700;'],['left:5%;right:22%;bottom:7%','background:linear-gradient(90deg,#162c78ee,#3a3090cc);border-radius:2cqw;padding:2.5%;text-align:left;font-weight:700;']],
+ ['상자 없는 가사','bc',72,['radial-gradient(at 60% 40%,#2c2633,#17141c)','inset:8%','line-height:1.6;'],['left:6%;right:6%;bottom:6%','font-weight:700;font-size:1.05em;'+S]],
+ ['흰 카드','bc',72,['linear-gradient(#fff,#ece8f5)','inset:8%','color:#1f2340;'],['left:3%;right:28%;bottom:4%','background:#ffffffe6;color:#1f2340;border-radius:1.8cqw;padding:2.5%;text-align:left;font-weight:700;']],
+ ['가운데 작은 상자','bc',72,['radial-gradient(at 50% 35%,#5a1a2c,#14060b)','inset:8%',''],['left:22%;right:22%;bottom:6%','background:#4a1222e6;border-radius:.6cqw;padding:1.5%;font-size:.72em;']],
+ ['명조 (세리프)','new',70,['linear-gradient(#17130e,#2a2117)','inset:10%',serif+'color:#f3ead7;'],['left:8%;right:8%;bottom:6%',serif+'color:#fff8e8;'+S]],
+ ['왼쪽 선','new',60,['#101418','left:9%;right:9%;top:22%;bottom:22%','border-left:1cqw solid #d6d6da;padding-left:4%;text-align:left;'],['left:6%;right:20%;bottom:7%','border-left:1cqw solid #fff;padding:.5% 0 .5% 3%;text-align:left;'+S]],
+ ['내 주일 자막','my',68,['linear-gradient(#0d2a28,#061413)','inset:8%','color:#fff6c8;'],['left:10%;right:10%;bottom:5%','background:#06201ecc;border-radius:5cqw;padding:2%;color:#fff6c8;']]
+];
+const KIND={base:'기본',bc:'방송형',new:'새',my:'내 것'};
+const picked={main:0,ov:3,ly:6}, label={main:'예배당 화면',ov:'OBS 성경 자막',ly:'OBS 찬송가 자막'};
+let tab='main', filt='all', prev=null;
+const $=s=>document.querySelector(s);
+function screen(i){
+  const p=P[i], hall=tab==='main';
+  const ref=tab==='ly'?'':'<span class="ref"'+(p[1]==='bc'&&p[0]==='흰 카드'?' style="color:#5b3fb0"':'')+'>요한복음 3:16</span>';
+  const text=tab==='ly'?'잔잔한 물가로 나를 이끄사<br>지친 내 마음 쉬게 하시네':hall?'하나님이 세상을 이처럼<br>사랑하사 독생자를 주셨으니':'하나님이 세상을 이처럼 사랑하사<br>독생자를 주셨으니';
+  const pos=hall?p[3][1]:p[4][0], st=hall?p[3][2]:p[4][1];
+  return {cls:'scr'+(hall?'':' cam'), bg:hall?p[3][0]:'', html:'<div class="t" style="font-size:'+(hall?5.8:4.4)+'cqw;'+pos+';'+st+'"><div>'+ref+(ref?'<br>':'')+text+'</div></div>'};
+}
+function draw(){
+  $('#cards').innerHTML=P.map((p,i)=>{
+    if(filt!=='all'&&p[1]!==filt)return '';
+    const s=screen(i);
+    return '<button class="card'+(picked[tab]===i?' on':'')+'" data-i="'+i+'"><div class="'+s.cls+'" style="'+(s.bg?'background:'+s.bg:'')+'">'+s.html+'</div><div class="nm"><span>'+(picked[tab]===i?'✓ ':'')+p[0]+'</span><span class="tag">'+KIND[p[1]]+'</span></div></button>';
+  }).join('');
+  const i=picked[tab], s=screen(i), b=$('#big');
+  b.className=s.cls; b.style.background=s.bg; b.innerHTML=s.html;
+  $('#bigName').textContent=P[i][0];
+  $('#slot').textContent=label[tab]+'에 적용됨';
+  $('#size').textContent=Math.round(P[i][2]*(tab==='main'?1:.64))+'px';
+  $('#font').textContent=P[i][0].startsWith('명조')?'Noto Serif KR':'Malgun Gothic';
+}
+function seg(id,fn){$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset);draw();};}
+seg('#tabs',d=>tab=d.k); seg('#filter',d=>filt=d.f);
+$('#cards').onclick=e=>{const c=e.target.closest('.card');if(!c)return;prev=[tab,picked[tab]];picked[tab]=+c.dataset.i;$('#last').textContent=label[tab]+' → '+P[picked[tab]][0];draw();};
+$('#undo').onclick=()=>{if(!prev)return;picked[prev[0]]=prev[1];$('#last').textContent=label[prev[0]]+' → '+P[prev[1]][0]+' (되돌림)';prev=null;draw();};
+draw();
+</script>
+</body>
+</html>
