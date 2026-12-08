@@ -86,7 +86,7 @@ async function handle(request, env) {
     if (guard.throttled(acct ? 'acct' : 'anon', ipOf(request), acct ? lim * 4 : lim)) return fail(429, '요청이 너무 많습니다. 잠시 뒤에 다시 해 보세요.');
   }
   if (path === '/health') return json({ ok: true, protocol: PROTOCOL, configured: auth.configured(env) });
-  if (accountMode(env) && (path === '/help' || path === '/help/') && method === 'GET') return page('help', { v: PROTOCOL });
+  if (accountMode(env) && (path === '/help' || path === '/help/') && method === 'GET') return page('help', { v: PROTOCOL, accountMode: true });
   if (path === '/login' && method === 'GET') {
     if (accountMode(env)) {
       const next = url.searchParams.get('next');

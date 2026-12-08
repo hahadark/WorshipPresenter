@@ -21,6 +21,12 @@ const PAGES = { output: outputHtml, stage: stageHtml, remote: remoteHtml, editor
 /** 웹판이 새로 만든 페이지 (어댑터가 필요 없고, 엄격한 보안 머리글을 붙인다) */
 const OWN = ['login', 'owner', 'denied', 'cameras', 'demo', 'help', 'desktop', 'cue-view', 'cue-control', 'cue-setup'];
 
+/** 통합 계정 모드의 도움말: 구글 로그인 · 구글 이메일 초대 안내를 바꾼다 */
+const accountHelp = html => html
+  .replace('<b>구글로 로그인</b> → 교회가 여럿이면 <b>교회 고르기</b>.', '<b>인공랩 계정</b>(아이디 · 비밀번호)으로 로그인 → 교회가 여럿이면 주인 화면의 <b>교회 바꾸기</b>.')
+  .replace(/<a href="#people">[^<]*<\/a>/, '')
+  .replace(/<h2 id="people">[\s\S]*?(?=<h2 )/, '');
+
 /** <head> 바로 뒤에 설정과 어댑터를 넣는다. 설정 값이 글 밖으로 새지 않게 '<' 를 바꾼다 */
 export function inject(html, cfg, nonce = '') {
   const data = JSON.stringify(cfg).replace(/</g, '\\u003c');
@@ -47,7 +53,8 @@ export function pageFor(name, cfg, nonce = '') {
   // 3단계: 조작 화면은 어댑터 없이 설정 · 기준 주소(/control/)만
   if (name === 'control') return html.replace(/<head([^>]*)>/i, `<head$1><base href="/control/"><script>window.WP_CLOUD=${JSON.stringify(cfg).replace(/</g, '\\u003c')}</script>${cfg.authed ? '<link rel="stylesheet" href="/api/v1/assets/fonts.css">' : ''}${offlineTag(cfg)}`);
   if (OWN.includes(name)) {
-    const page = html.replace('"__WP_CLOUD__"', JSON.stringify(cfg).replace(/</g, '\\u003c'));
+    const own = name === 'help' && cfg.accountMode ? accountHelp(html) : html;
+    const page = own.replace('"__WP_CLOUD__"', JSON.stringify(cfg).replace(/</g, '\\u003c'));
     // 6단계: 로그아웃 단추가 있는 페이지는 못 올린 고친 것 확인 · 보관 지우기
     return name === 'owner' || name === 'denied' ? page.replace('</head>', `${logoutTag}</head>`) : page;
   }

@@ -61,7 +61,9 @@ test('손님: 로그인이 필요한 곳은 계정 서비스 로그인으로 (�
   }
   assert.equal((await get(env, '/login?next=/owner')).headers.get('location'), toLogin('/owner'));
   assert.equal((await get(env, '/login?next=//evil.example/x')).headers.get('location'), toLogin('/'));
-  assert.equal((await get(env, '/help')).status, 200);
+  const help = await (await get(env, '/help')).text();
+  assert.match(help, /인공랩 계정/);
+  assert.doesNotMatch(help, /구글로 로그인|id="people"|href="#people"/);
   assert.equal((await get(env, '/health')).status, 200);
   assert.equal((await get(env, '/api/v1/me')).status, 401);
 });

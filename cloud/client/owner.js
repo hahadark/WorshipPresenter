@@ -20,6 +20,7 @@
     if (t.store === 'drive') {
       const d = await api('/api/v1/drive').catch(() => null);
       if (d && d.connected) html += '<div class="muted" style="margin-top:6px"><span class="dot on"></span>구글 드라이브 연결됨 (' + esc(d.email) + ')' + (d.folderUrl ? ' · <a href="' + esc(d.folderUrl) + '" target="_blank" rel="noopener">드라이브 폴더 열기</a>' : '') + ' · <button type="button" id="gdisc">연결 끊기</button></div>';
+      else if (d && d.ok && !d.connectedAt) html += '<div style="margin-top:6px"><span class="dot"></span>구글 드라이브를 아직 연결하지 않았습니다. 큐시트 · 찬양 · 그림을 저장하려면 <a href="/auth/google/start?mode=connect">연결하기</a></div>';
       else html += '<div style="margin-top:6px"><span class="dot"></span><span class="err">구글 드라이브 연결이 끊어졌습니다.</span> 송출 중인 화면은 마지막 화면 그대로입니다. <a href="/auth/google/start?mode=connect">다시 연결하기</a></div>';
     }
     $('tier').innerHTML = html;
