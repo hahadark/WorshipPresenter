@@ -64,6 +64,8 @@ pub fn handle_menu(app: &mut App, id: &str) {
         "b:message" => app.tb.message = true,
         "b:names" => crate::names_ui::open(),
         "b:readings" => crate::readings_ui::open(),
+        "b:setsave" => crate::set_ui::ask(true),
+        "b:setopen" => crate::set_ui::ask(false),
         "b:communion" => app.add_communion(),
         "b:quick" => app.tb.quick = true,
         "b:stage" => app.tb.stage = true,

@@ -1983,6 +1983,13 @@ impl App {
                 let r = self.core.lock().new_cue_from_frame(&k, false);
                 log::info!("점검: 예배 틀 {k} → {r:?}");
             }
+            // 점검용 --set-save <파일> · --set-open <파일>: 비상용 예배 세트 (큐시트 메뉴와 같은 길)
+            if let Some(f) = std::env::args().position(|x| x == "--set-save").and_then(|i| std::env::args().nth(i + 1)) {
+                self.save_set_to(ctx.clone(), f.into());
+            }
+            if let Some(f) = std::env::args().position(|x| x == "--set-open").and_then(|i| std::env::args().nth(i + 1)) {
+                self.open_set_file(ctx.clone(), f.into());
+            }
             // 점검용 --export-pptx <파일>: 열린 큐시트를 PPT 로 (파일 → PPT로 내보내기…와 같은 길)
             if let Some(p) = std::env::args().position(|x| x == "--export-pptx").and_then(|i| std::env::args().nth(i + 1)) {
                 let r = self.core.lock().export_cue_pptx(std::path::Path::new(&p));

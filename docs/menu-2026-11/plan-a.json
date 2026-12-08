@@ -166,6 +166,18 @@
         "key": ""
       },
       {
+        "id": "b:setsave",
+        "label": "비상용 예배 세트 저장…",
+        "desc": "USB 로 옮기기",
+        "key": ""
+      },
+      {
+        "id": "b:setopen",
+        "label": "비상용 예배 세트 열기…",
+        "desc": "",
+        "key": ""
+      },
+      {
         "id": "-",
         "label": "-",
         "desc": "",

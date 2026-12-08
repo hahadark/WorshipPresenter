@@ -22,7 +22,7 @@ struct Run {
 static RUN: Lazy<Mutex<Option<Run>>> = Lazy::new(|| Mutex::new(None));
 static ERROR: Lazy<Mutex<String>> = Lazy::new(|| Mutex::new(String::new()));
 
-fn pct_decode(s: &str) -> String {
+pub(crate) fn pct_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = vec![];
     let mut i = 0;

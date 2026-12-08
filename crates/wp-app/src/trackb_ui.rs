@@ -163,6 +163,7 @@ impl App {
         self.lyrics_window(ctx);
         self.names_window(ctx); // 이름 자막
         self.readings_window(ctx); // 교독문
+        self.set_window(ctx); // 비상용 예배 세트
         self.trouble_window(ctx); // 증상별 문제 해결
         self.music_tick(ctx);
         self.system_windows(ctx);

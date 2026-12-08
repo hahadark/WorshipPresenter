@@ -88,6 +88,8 @@ pub fn menus() -> Vec<Menu> {
         ] },
         Menu { label: "큐시트", items: vec![
             itd("b:cues", "큐시트 관리", "휴지통 · 복제 · 내보내기", ""),
+            itd("b:setsave", "비상용 예배 세트 저장…", "USB 로 옮기기", ""),
+            it("b:setopen", "비상용 예배 세트 열기…", ""),
             line(),
             it("a:home", "홈페이지 주보 → 큐시트 · 광고", ""),
             it("a:points", "설교 포인트 슬라이드", ""),
@@ -293,6 +295,8 @@ pub fn icon_of(id: &str) -> Option<&'static str> {
         "b:songs" => "music",
         "b:readings" => "book-open",
         "b:communion" => "list-checks",
+        "b:setsave" => "download",
+        "b:setopen" => "folder-open",
         "b:lib" => "library",
         "b:cameras" => "camera",
         "d:camtest" => "camera",
@@ -687,7 +691,7 @@ mod layout_tests {
         assert!(dup.is_empty(), "두 자리에 있는 동작: {dup:?}");
         // 새로 생긴 것: 하위 메뉴 자리(동작 없음) · 파일 → 새 큐시트(2026-11-28, 큐시트 판 폴더 단추와 같은 동작)
         let added: Vec<&&str> = count.keys().filter(|id| !old.contains(**id)).collect();
-        assert_eq!(added, [&"a:help-trouble", &"ai:slidechat", &"b:communion", &"b:newcue", &"b:readings", &"c:scenebar", &"d:cloud", &"v:lang"], "b:readings · b:communion = 교독문 · 성찬 예식 (2026-12) · 새로 생긴 항목 (d:cloud = 웹 계정 · 클라우드, 2.3.0 뒤 · 2026-11-30: AI 채팅 · 화면 구성 단추 줄)");
+        assert_eq!(added, [&"a:help-trouble", &"ai:slidechat", &"b:communion", &"b:newcue", &"b:readings", &"b:setopen", &"b:setsave", &"c:scenebar", &"d:cloud", &"v:lang"], "b:readings · b:communion = 교독문 · 성찬 예식 (2026-12) · 새로 생긴 항목 (d:cloud = 웹 계정 · 클라우드, 2.3.0 뒤 · 2026-11-30: AI 채팅 · 화면 구성 단추 줄)");
     }
 
     #[test]
@@ -709,7 +713,7 @@ mod layout_tests {
     fn shape_matches_the_proposal() {
         let list = menus();
         // 시안의 '줄 · 묶음(구분선 + 1)' (a.png 의 메뉴 이름 옆 숫자)
-        let want = [("파일", 9, 5), ("편집", 3, 2), ("보기", 4, 3), ("큐시트", 8, 4), ("화면", 10, 4), ("연결", 11, 4), ("송출", 9, 4), ("AI", 9, 4), ("도움말", 12, 4)];
+        let want = [("파일", 9, 5), ("편집", 3, 2), ("보기", 4, 3), ("큐시트", 10, 4), ("화면", 10, 4), ("연결", 11, 4), ("송출", 9, 4), ("AI", 9, 4), ("도움말", 12, 4)];
         for (m, (name, rows, groups)) in list.iter().zip(want) {
             assert_eq!(m.label, name);
             let seps = m.items.iter().filter(|i| i.id == "-").count();
@@ -719,7 +723,7 @@ mod layout_tests {
             assert!(m.items.first().unwrap().id != "-" && m.items.last().unwrap().id != "-", "{name} 구분선 자리");
             assert!(!m.items.windows(2).any(|w| w[0].id == "-" && w[1].id == "-"), "{name} 구분선 둘");
         }
-        assert_eq!(list.iter().map(|m| m.items.iter().filter(|i| i.id != "-").count()).sum::<usize>(), 75, "메뉴 줄 합계 (+ 증상별 문제 해결 · 웹 계정 · 클라우드 · AI 채팅 · 화면 구성 단추 줄 · 교독문 · 성찬 예식)");
+        assert_eq!(list.iter().map(|m| m.items.iter().filter(|i| i.id != "-").count()).sum::<usize>(), 77, "메뉴 줄 합계 (+ 비상용 예배 세트 저장 · 열기 · 증상별 문제 해결 · 웹 계정 · 클라우드 · AI 채팅 · 화면 구성 단추 줄 · 교독문 · 성찬 예식)");
         // 하위 메뉴: 지금 있던 3개 + 언어, 모두 한 단계
         let subs: Vec<&Item> = list.iter().flat_map(|m| &m.items).filter(|i| !matches!(i.sub, Sub::No)).collect();
         assert_eq!(subs.iter().map(|i| i.id).collect::<Vec<_>>(), ["v:lang", "x:tpl-main", "x:tpl-overlay", "x:obs-url"]);
