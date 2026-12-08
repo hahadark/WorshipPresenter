@@ -188,7 +188,7 @@ pub static ITEMS: &[Item] = &[
     adv(keep("cueLink.token", Cat::Account, &["cueLink", "token"], "외부 큐 PIN · 연동 토큰", "큐 페이지의 진행자 PIN 이나 연동용 토큰입니다. 화면에는 가려서 보입니다.", "외부 큐 PIN 토큰 비밀번호 인증", Kind::Special)),
     adv(keep("cuelink-status", Cat::Account, &[], "외부 큐 연동 상태", "", "외부 큐 연동 상태 보내기 시험", Kind::Special)),
     // ---------------- 원격 · 장비 연결 ----------------
-    link("remote", Cat::Remote, "d:remote", "휴대폰 리모컨", "휴대폰 리모컨 열기", "같은 와이파이의 휴대폰으로 슬라이드를 넘깁니다. 켜기·끄기와 PIN, QR 코드는 그 창에 있습니다.", "모바일 폰 리모트 QR PIN 와이파이 remote"),
+    link("remote", Cat::Remote, "d:remote", "휴대폰 리모컨", "휴대폰 리모컨 열기", "휴대폰으로 슬라이드를 넘깁니다. 같은 와이파이 또는 인터넷 중계(다른 망·LTE). 켜기·끄기와 PIN, QR 코드는 그 창에 있습니다.", "모바일 폰 리모트 QR PIN 와이파이 remote 인터넷 중계 LTE 예배 번호"),
     link("trigger", Cat::Remote, "d:trigger", "스트림덱 · 외부 단추", "스트림덱 · 외부 단추 열기", "스트림덱이나 다른 프로그램에서 주소를 불러 송출 동작을 실행합니다.", "stream deck 트리거 API 단추 주소 보안 키"),
     link("devices", Cat::Remote, "d:devices", "Companion · 장비 (X32 · PTZ)", "장비 연결 열기", "Companion, 음향 콘솔(X32), PTZ 카메라를 등록하고 순서에 맞춰 움직이게 합니다.", "컴패니언 믹서 음향 카메라 프리셋 OSC VISCA"),
     link("cameras", Cat::Remote, "b:cameras", "카메라 설정", "카메라 설정 열기", "카메라·캡처 장치에 이름을 붙이고 큐시트 순서로 넣습니다.", "웹캠 캡처 보드 영상 입력"),

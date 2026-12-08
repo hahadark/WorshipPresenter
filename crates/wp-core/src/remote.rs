@@ -422,6 +422,7 @@ pub fn init(core: Shared) {
         crate::lan::sync(core.clone()).await;
         crate::phonecam::sync(core.clone()).await;
         crate::webedit::sync(core.clone()).await;
+        crate::relay::sync(core.clone());
         loop {
             match rx.recv().await {
                 Ok(Ev::Ui) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
@@ -429,6 +430,7 @@ pub fn init(core: Shared) {
                     crate::lan::sync(core.clone()).await;
                     crate::phonecam::sync(core.clone()).await;
                     crate::webedit::sync(core.clone()).await;
+                    crate::relay::sync(core.clone());
                 }
                 Ok(_) => {}
                 Err(_) => break,

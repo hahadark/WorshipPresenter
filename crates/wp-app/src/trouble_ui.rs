@@ -40,8 +40,8 @@ const LIST: &[Symptom] = &[
     Symptom {
         title: ["휴대폰 리모컨이 안 열려요", "The phone remote does not open"],
         steps: [
-            "연결 → 휴대폰 리모컨에서 리모컨을 켰는지 확인합니다.\n휴대폰과 이 컴퓨터가 같은 Wi-Fi 인지 확인합니다. 휴대폰의 모바일 데이터는 끕니다.\n그 창의 방화벽 줄에 '열기'가 있으면 누릅니다.\n손님용 Wi-Fi 는 기기끼리 연결을 막는 경우가 있습니다. 다른 Wi-Fi 로 해 봅니다.",
-            "Check that the remote is turned on under Connect → Phone remote.\nThe phone and this computer must be on the same Wi-Fi. Turn mobile data off.\nIf the firewall line in that window offers to open it, press it.\nGuest Wi-Fi often blocks devices from reaching each other. Try another network.",
+            "연결 → 휴대폰 리모컨에서 리모컨을 켰는지 확인합니다.\n휴대폰과 이 컴퓨터가 같은 Wi-Fi 인지 확인합니다. 휴대폰의 모바일 데이터는 끕니다.\n그 창의 방화벽 줄에 '열기'가 있으면 누릅니다.\n손님용 Wi-Fi 는 기기끼리 연결을 막는 경우가 있습니다. 다른 Wi-Fi 로 해 봅니다.\n같은 Wi-Fi 를 쓸 수 없으면 그 창의 '다른 망에서도 쓰기 (인터넷 중계)'를 켭니다.",
+            "Check that the remote is turned on under Connect → Phone remote.\nThe phone and this computer must be on the same Wi-Fi. Turn mobile data off.\nIf the firewall line in that window offers to open it, press it.\nGuest Wi-Fi often blocks devices from reaching each other. Try another network.\nIf the same Wi-Fi is not possible, turn on 'Use from other networks (internet relay)' in that window.",
         ],
         go: &[("d:remote", "휴대폰 리모컨")],
     },

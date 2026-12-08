@@ -106,6 +106,18 @@ pub fn check_obs_mics(cache: &Value) -> Option<Value> {
     mics.iter().all(|m| m["muted"] == true).then(|| item("obsmic", &tr("OBS 마이크"), "warn", tr("마이크가 모두 음소거되어 있습니다."), vec![tr("연결 → OBS 원격 조작의 '마이크'에서 켜거나, OBS 오디오 믹서에서 켜세요.")]))
 }
 
+/// 리모컨 인터넷 중계 한 줄 (relay.rs 의 status)
+pub fn check_relay(r: &Value) -> Value {
+    use crate::i18n::{tr, tr_args};
+    let t = tr("리모컨 인터넷 중계");
+    match r["state"].as_str() {
+        Some("online") => item("relay", &t, "ok", tr_args("연결됨 · 휴대폰 {1}대", &[&r["phones"]]), vec![]),
+        Some("error") => item("relay", &t, "warn", r["error"].as_str().unwrap_or("").to_string(), vec![tr("인터넷 연결과 연결 → 휴대폰 리모컨의 중계 주소를 확인하세요. 같은 Wi-Fi 리모컨은 인터넷 없이도 됩니다.").into()]),
+        Some("connecting") => item("relay", &t, "info", tr("연결하는 중…"), vec![]),
+        _ => item("relay", &t, "info", tr("꺼짐."), vec![]),
+    }
+}
+
 /// 시작 전 점검에서 알릴 것: 문제(fail) · 확인(warn)만. 새 버전 확인 실패는 예배와 상관없어 뺀다
 pub fn problems(result: &Value) -> Vec<Value> {
     result["items"].as_array().into_iter().flatten().filter(|x| matches!(x["status"].as_str(), Some("fail" | "warn")) && x["id"] != "update").cloned().collect()
@@ -317,6 +329,7 @@ pub fn diagnose(core: &mut Core, d: &Desktop) -> Value {
     } else {
         out.push(item("remote", "휴대폰 리모컨", "info", "꺼짐.", vec![]));
     }
+    out.push(check_relay(&crate::relay::status(&s)));
 
     // 5. 성경 · 찬송가 · 라이브러리
     let versions = core.store.list_versions();

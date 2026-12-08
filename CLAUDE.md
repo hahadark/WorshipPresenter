@@ -258,3 +258,9 @@ egui 0.37 은 API 가 바뀌었다: `App::ui(&mut self, ui, frame)`, `egui::Pane
 - 지킬 것: 두 번 누르기는 확인 · 경고 띠 없이 송출 · 바구니 키(Ctrl+Shift+B · Ctrl+Shift+1~9)는 `shortcuts()` 맨 앞 (egui 는 Ctrl+B · Ctrl+숫자가 Shift 까지 가져감) · egui `take_payload` 는 형식이 달라도 지우므로 형식을 보고 꺼낼 것 · '이번 예배'는 DB 표 `CueBaskets`.
 - 작업공간 도킹(끌기 · 탭 · 분할)은 2.0.8 부터 실제 화면에 없다. `Pane::Basket` 은 자료 모델 · 옛 코드에만, 화면은 서랍 + 떼어 띄우기.
 - 점검 인자 `--input "2.0 move x y; 2.3 down; 3.0 up"` (앱 안에서 마우스 넣기). 숨은 데스크톱(CreateDesktop)에서 `--shot` 이 찍힌다.
+
+## 2026-12-08 휴대폰 리모컨 인터넷 중계 (릴리스 전)
+
+- 다른 망(LTE)에서도 넘기기. 연결 → 휴대폰 리모컨 → 다른 망에서도 쓰기(기본 꺼짐), 설정 `remote.relay` {enabled, url}. 코어 `relay.rs`, Worker `relay/` (`wp-remote-relay`, https://remote.ingonglab.com). 짜임 · 보호 · 한도 · 배포: **relay/README.md**.
+- 휴대폰 화면은 `web/remote` 를 그대로 쓴다 → `web/remote` 를 고치면 `cd relay; npm run deploy` 로 중계 쪽도 다시 올려야 같아진다 (build.mjs 가 안내 글을 못 찾으면 멈춤). 리모컨에 새 명령을 더하면 `relay.rs allowed` 에도 더해야 중계에서 된다.
+- 실제 LTE 휴대폰으로는 확인하지 못했다 (PC 의 390x844 브라우저 → 배포한 중계 → 개발 빌드 앱으로 확인).

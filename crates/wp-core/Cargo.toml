@@ -30,7 +30,7 @@ sha2 = "0.11.1"
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
-tungstenite = "0.30.0"
+tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] } # 리모컨 인터넷 중계는 wss
 unicode-normalization = "0.1.26"
 # [트랙 A] PPT 나누기 AI (오픈라우터)
 ureq = { version = "3.5.1", features = ["json"] }

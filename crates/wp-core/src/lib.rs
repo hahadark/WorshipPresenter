@@ -89,6 +89,7 @@ pub mod webacct; // 웹 계정으로 설치판 로그인 · 교회 고르기 (do
 pub mod devices;
 pub mod dpapi;
 pub mod lan;
+pub mod relay;
 pub mod remote;
 pub mod trigger;
 pub mod extcmd; // [점검 A] 외부 연동 명령 (/api/command)

@@ -200,9 +200,76 @@ fn remote(ui: &mut egui::Ui, core: &Shared) {
     } else if en {
         ui.label(RichText::new(wp_core::i18n::tr("서버를 켜는 중…")).small());
     }
+    relay(ui, core);
     group_head(ui, &wp_core::i18n::tr("OBS 도킹"));
     ui.label(RichText::new(wp_core::i18n::tr("OBS 도킹 (이 PC 안에서 PIN 없이): OBS → 도킹 → 사용자 정의 브라우저 도킹에 넣기")).small().color(crate::theme::pal().muted));
     copy_row(ui, "", &format!("http://127.0.0.1:{port}/dock"));
+}
+
+/// 다른 망(LTE)에서도 쓰기 — 인터넷 중계 (wp_core::relay)
+fn relay(ui: &mut egui::Ui, core: &Shared) {
+    use crate::widgets::{form_row, group_head};
+    let tr = wp_core::i18n::tr;
+    let st = wp_core::relay::status(core.lock().settings.get());
+    let mut en = st["enabled"].as_bool().unwrap_or(false);
+    let muted = crate::theme::pal().muted;
+    group_head(ui, &tr("인터넷 중계"));
+    let r = form_row(ui, "", |ui| ui.checkbox(&mut en, tr("다른 망에서도 쓰기 (인터넷 중계)")));
+    crate::widgets::mark("relay-on", r.rect);
+    if r.changed() {
+        changed(core, |d| d["remote"]["relay"]["enabled"] = json!(en));
+    }
+    if !en {
+        ui.add(egui::Label::new(RichText::new(tr("켜면 휴대폰 데이터(LTE)나 다른 Wi-Fi 에서도 넘길 수 있습니다. 지금·다음 순서의 글이 인터넷 중계 서버를 거치며, 서버에 저장하지는 않습니다.")).small().color(muted)).wrap());
+    } else if st["state"] == "online" {
+        let code = st["code"].as_str().unwrap_or("").to_string();
+        form_row(ui, &tr("예배 번호"), |ui| ui.horizontal(|ui| {
+            ui.label(RichText::new(&code).strong().size(20.0).monospace());
+            let r = ui.button(tr("새 번호")).on_hover_text(tr("번호와 QR 을 바꾸고, 들어와 있는 휴대폰을 모두 끊습니다."));
+            crate::widgets::mark("relay-new", r.rect);
+            if r.clicked() {
+                wp_core::relay::new_code();
+            }
+        }));
+        form_row(ui, &tr("휴대폰"), |ui| ui.label(wp_core::i18n::tr_args("{1}대 연결됨", &[&st["phones"]])));
+        let link = st["link"].as_str().unwrap_or("");
+        let url = st["url"].as_str().unwrap_or("");
+        ui.horizontal(|ui| {
+            if !link.is_empty() {
+                qr(ui, link, 150.0);
+            }
+            ui.vertical(|ui| {
+                ui.label(RichText::new(tr("QR 을 찍거나, 아래 주소를 열고 예배 번호를 넣으세요:")).small());
+                copy_row(ui, "", url);
+                ui.label(RichText::new(tr("QR 은 한 번 쓰면 바뀝니다. 다음 휴대폰은 새로 보이는 QR 을 찍으세요.")).small().color(muted));
+            });
+        });
+    } else if st["state"] == "error" {
+        ui.colored_label(crate::theme::pal().danger_text, st["error"].as_str().unwrap_or(""));
+    } else {
+        ui.label(RichText::new(tr("연결하는 중…")).small());
+    }
+    egui::CollapsingHeader::new(RichText::new(tr("중계 주소 바꾸기")).small()).id_salt("relay-url").show(ui, |ui| {
+        let cur = st["url"].as_str().unwrap_or("").to_string();
+        let id = ui.id().with("url");
+        // 고치는 동안은 글칸에만 두고, 다 고치면 저장 (글자마다 다시 연결하지 않게)
+        let mut text = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| cur.clone());
+        let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(300.0).hint_text(wp_core::relay::DEFAULT_URL));
+        if r.lost_focus() {
+            ui.data_mut(|d| d.remove::<String>(id));
+            let v = text.trim().trim_end_matches('/').to_string();
+            if v != cur {
+                let save = if v == wp_core::relay::DEFAULT_URL { String::new() } else { v };
+                changed(core, |d| d["remote"]["relay"]["url"] = json!(save));
+            }
+        } else if r.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, text));
+        }
+    });
+    // 번호·휴대폰 수는 뒤에서 바뀐다
+    if en {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+    }
 }
 
 /// 웹 편집기 (webedit.rs): 켜기 · PIN · 주소. PIN 을 비우면 이 PC 의 브라우저에서만 (PIN 을 묻지 않음)

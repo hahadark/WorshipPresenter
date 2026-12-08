@@ -17,6 +17,8 @@
 | [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) 5.10.1 | MIT | 위 묶음 안 — OOXML 읽기 |
 | [opentype.js](https://github.com/opentypejs/opentype.js) 2.0.0 | MIT | 위 묶음 안 — 글꼴 파일 읽기 (글자 너비·올림·내림) |
 | [bidi-js](https://github.com/lojjic/bidi-js) 1.0.3 | MIT | 위 묶음 안 — 양방향(아랍어·히브리어) 글 순서 |
+| [tungstenite](https://github.com/snapview/tungstenite-rs) 0.30 | MIT 또는 Apache-2.0 | OBS 원격 조작 · 휴대폰 리모컨 인터넷 중계의 WebSocket (Rust 판) |
+| [webpki-roots](https://github.com/rustls/webpki-roots) (Mozilla 루트 인증서) | CDLA-Permissive-2.0 | 중계 · 인터넷 연결의 https 인증서 확인 (Rust 판) |
 
 묶음 안 npm 패키지의 라이선스 전문은 `src/core/vendor/LICENSES-ieum-pptx-deps.txt` 에 있다.
 
