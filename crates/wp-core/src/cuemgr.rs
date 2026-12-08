@@ -172,6 +172,32 @@ pub fn sample_items(en: bool) -> Vec<Value> {
         .collect()
 }
 
+/// 성찬 예식 기본 틀: 제목 → 제정의 말씀(성경) → 나눔 글. 예배송출의 '성찬 예식 한 번에 넣기' 를 참고해 새로 씀.
+/// 말씀은 장절만 넣고 본문은 쓰는 번역본에서 그때 읽는다.
+pub fn communion_items(en: bool) -> Vec<Value> {
+    let t = |ko: &str, e: &str| if en { e.to_string() } else { ko.to_string() };
+    let mut head = crate::core::new_item("title", &t("성찬 예식", "Holy Communion"));
+    head["subtitle"] = json!(t("주님의 몸과 피를 기억합니다", "Remembering the body and blood of the Lord"));
+    let mut word = crate::core::new_item("bible", &t("성찬 제정의 말씀", "Words of Institution"));
+    word["ref"] = json!("고전 11:23-26");
+    let mut table = crate::core::new_item("text", &t("성찬 나눔", "Sharing the Table"));
+    table["body"] = json!([
+        t("감사의 기도를 드립니다", "Let us give thanks"),
+        t("떡을 나눕니다
+우리를 위해 주신 주님의 몸입니다", "The bread
+The body of the Lord, given for us"),
+        t("잔을 나눕니다
+주님의 피로 세우신 새 언약입니다", "The cup
+The new covenant in His blood"),
+        t("다 함께 기도합니다", "Let us pray together"),
+        t("감사의 찬송을 부릅니다", "A hymn of thanksgiving"),
+    ]
+    .join("
+---
+"));
+    vec![head, word, table]
+}
+
 /// 미리 만든 예배 틀 (예배송출의 '주일·성찬·수요·금요·새벽 틀 한 번에' 를 참고해 새로 씀).
 /// (열쇠, 한국어 이름, 영어 이름). 순서는 `frame_items` 가 만든다. 순서 내용(성경 장절·가사)은 비워 둔다.
 pub const SERVICE_FRAMES: [(&str, &str, &str); 5] = [
@@ -331,6 +357,17 @@ impl Core {
         let c = self.duplicate_cue_as(tpl_id, Some(&name), Some(&today), false)?;
         self.open_cue(&c.id);
         Ok(c.id)
+    }
+
+    /// 성찬 예식 틀을 `at` 자리부터 넣는다 (큐시트가 없으면 새로) → 첫 순서의 자리. 송출은 하지 않는다
+    pub fn add_communion(&mut self, at: Option<usize>) -> usize {
+        let n = self.cue.as_ref().map(|c| c.items.len()).unwrap_or(0);
+        let first = at.unwrap_or(n).min(n);
+        for (k, it) in communion_items(crate::i18n::is_en()).into_iter().enumerate() {
+            self.add_item(it, Some(first + k));
+        }
+        self.notify(crate::i18n::tr("성찬 예식 순서 3개를 넣었습니다."), "ok");
+        first
     }
 
     /// 미리 만든 예배 틀에서 새 큐시트 → 연다. as_template 이면 열지 않고 '서식' 으로만 넣는다 (고쳐서 쓰라고)
@@ -795,5 +832,15 @@ mod tests {
         assert_eq!((n, errs.len()), (0, 1));
         drop(c);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn communion_frame_is_three_items() {
+        let v = communion_items(false);
+        let types: Vec<_> = v.iter().map(|x| x["type"].as_str().unwrap()).collect();
+        assert_eq!(types, ["title", "bible", "text"]);
+        assert_eq!(v[1]["ref"], "고전 11:23-26");
+        assert_eq!(v[2]["body"].as_str().unwrap().matches("---").count(), 4);
+        assert_eq!(communion_items(true)[0]["title"], "Holy Communion");
     }
 }

@@ -128,4 +128,12 @@ impl App {
         }
         ST.lock().open = open;
     }
+
+    /// 성찬 예식 기본 틀(제목 · 제정의 말씀 · 나눔 글)을 고른 순서 다음에 한 번에 넣는다
+    pub(crate) fn add_communion(&mut self) {
+        let mut c = self.core.lock();
+        let first = c.add_communion(self.sel.map(|s| s + 1));
+        self.sel = Some(first);
+        self.edit = None;
+    }
 }
