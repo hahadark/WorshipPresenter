@@ -12,6 +12,8 @@ use wp_core::diagnose::Desktop;
 pub struct SysState {
     pub sync: bool,
     pub diag: bool,
+    /// 켤 때 저절로 연 점검 (문제만 보인다)
+    startup: bool,
     pub draw: bool,
     pub cameras: bool,
     diag_result: Value,
@@ -43,6 +45,7 @@ pub fn handle_menu(app: &mut App, id: &str) -> bool {
         "b:sync" => st.sync = true,
         "b:diagnose" => {
             st.diag = true;
+            st.startup = false;
             st.diag_result = Value::Null;
         }
         "b:draw" => st.draw = true,
@@ -70,12 +73,12 @@ impl App {
     fn desktop(&mut self) -> Desktop {
         let running = self.out.running();
         let m = self.out.monitors.iter().find(|m| m.index == self.monitor).cloned();
-        // OBS 원격 조작 상태는 OBS 원격 조작 창이 마지막으로 받아 둔 캠시만 쓴다 (연결 점검이 OBS 에 직접 붙지 않게).
-        // 연결된 것이 확인된 때만 캠시를 넘기고, 그 외에는 Null(미확인) 로 두어 '확인해 보세요' 경고가 나오게 한다.
+        // OBS 원격 조작 상태는 폴러가 마지막으로 받아 둔 캠시만 쓴다 (연결 점검이 OBS 에 직접 붙지 않게).
+        // 아직 확인한 적이 없으면 Null 로 두어 '확인해 보세요' 경고가 나오게 한다.
         let obs_ws = {
             let settings = self.core.lock().settings.get().clone();
-            let (enabled, connected, _) = crate::trackd_ui::obs_state(&settings);
-            if enabled && connected { json!({ "connected": true }) } else { Value::Null }
+            let cache = wp_core::obs::cached();
+            if wp_core::obs::enabled(&settings) && cache["at"].as_i64().unwrap_or(0) > 0 { cache } else { Value::Null }
         };
         Desktop {
             monitors: self.out.monitors.len(),
@@ -108,10 +111,41 @@ impl App {
                 }
             }
         });
+        self.startup_check(ctx);
         self.sync_window(ctx);
         self.diag_window(ctx);
         self.draw_window(ctx);
         self.cameras_window(ctx);
+    }
+
+    /// 켠 지 몇 초 뒤(모니터 · OBS 확인이 끝난 때) 한 번 점검해 문제가 있을 때만 창을 연다. 설정 startupCheck (없으면 켬)
+    fn startup_check(&mut self, ctx: &egui::Context) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static DONE: AtomicBool = AtomicBool::new(false);
+        static SINCE: once_cell::sync::OnceCell<std::time::Instant> = once_cell::sync::OnceCell::new();
+        if cfg!(test) || DONE.load(Ordering::Relaxed) {
+            return;
+        }
+        let wait = std::time::Duration::from_secs(6);
+        let since = SINCE.get_or_init(std::time::Instant::now);
+        if since.elapsed() < wait {
+            ctx.request_repaint_after(wait - since.elapsed());
+            return;
+        }
+        DONE.store(true, Ordering::Relaxed);
+        let arg = |k: &str| std::env::args().any(|x| x == k);
+        // 점검 실행(--shot)에서는 --startup-check 를 줄 때만
+        if (arg("--shot") && !arg("--startup-check")) || self.core.lock().settings.get()["startupCheck"] == false || ST.lock().diag {
+            return;
+        }
+        let d = self.desktop();
+        let r = wp_core::diagnose::diagnose(&mut self.core.lock(), &d);
+        if !wp_core::diagnose::problems(&r).is_empty() {
+            let mut st = ST.lock();
+            st.diag = true;
+            st.startup = true;
+            st.diag_result = r;
+        }
     }
 
     // ---------------- 여러 PC 동기화 · 백업 ----------------
@@ -270,7 +304,8 @@ impl App {
             let r = wp_core::diagnose::diagnose(&mut self.core.lock(), &d);
             ST.lock().diag_result = r;
         }
-        crate::widgets_win::window(ctx, "diag", wp_core::i18n::tr("연결 점검 (예배 전 점검)"), [600.0, 560.0]).open(&mut open).show(ctx, |ui| {
+        let startup = ST.lock().startup;
+        crate::widgets_win::window(ctx, "diag", wp_core::i18n::tr(if startup { "시작 전 점검" } else { "연결 점검 (예배 전 점검)" }), [600.0, 560.0]).open(&mut open).show(ctx, |ui| {
             use crate::widgets_win as win;
             use wp_core::i18n::{tr, tr_args, tr_dyn_deep};
             let r = ST.lock().diag_result.clone();
@@ -284,8 +319,12 @@ impl App {
                 win::status(ui, win::Tone::Ok, &tr("모두 괜찮습니다"));
             }
             crate::firewall_ui::row(ui); // 휴대폰 리모컨 · 내부망 출력 · 휴대폰 카메라가 들어오는 길
-            win::section(ui, &tr("점검 결과"));
-            for x in r["items"].as_array().into_iter().flatten() {
+            win::section(ui, &tr(if startup { "확인할 것" } else { "점검 결과" }));
+            let shown: Vec<Value> = if startup { wp_core::diagnose::problems(&r) } else { r["items"].as_array().cloned().unwrap_or_default() };
+            if startup && shown.is_empty() {
+                win::status(ui, win::Tone::Ok, &tr("확인할 것이 없습니다"));
+            }
+            for x in &shown {
                 let st = x["status"].as_str().unwrap_or("").to_string();
                 ui.horizontal_top(|ui| {
                     crate::widgets::status_mark(ui, &st);
@@ -303,9 +342,19 @@ impl App {
                 });
                 ui.add_space(crate::theme::sp::X4);
             }
+            let mut auto = self.core.lock().settings.get()["startupCheck"] != false;
+            if ui.checkbox(&mut auto, tr("프로그램을 켤 때 점검해 문제가 있으면 알려 주기")).changed() {
+                self.core.lock().settings.update(|d| d["startupCheck"] = json!(auto));
+            }
             win::footer_split(
                 ui,
                 |ui| {
+                    if startup {
+                        if ui.add(win::secondary(tr("전체 점검 결과"))).clicked() {
+                            ST.lock().startup = false;
+                        }
+                        return;
+                    }
                     if ui.add(win::secondary(tr("로그 묶음 저장…")).tooltip(tr("문제를 알릴 때 보낼 글 파일 (열쇠·PIN·AI 키는 가림)"))).clicked() {
                         self.save_log_bundle();
                     }

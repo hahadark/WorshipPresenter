@@ -74,6 +74,43 @@ pub fn check_stage(core: &Core) -> Option<Value> {
     Some(item("stagemon", &tr("무대 화면 모니터"), "ok", tr_args("켜짐 ({1} · 연결 {2}개)", &[&how, &n]), vec![]))
 }
 
+/// 평소 쓰는 조작 서버 포트. 다른 프로그램이 쓰고 있으면 다음 번호로 열린다
+pub const DEFAULT_PORT: u16 = 37528;
+
+/// 포트 점검: 평소 번호가 아니면 OBS 에 넣어 둔 주소가 맞지 않는다
+pub fn check_port(port: u16) -> Option<Value> {
+    use crate::i18n::{tr, tr_args};
+    if port == DEFAULT_PORT || port == 0 {
+        return None;
+    }
+    Some(item("port", &tr("출력 주소 포트"), "warn", tr_args("포트 {1} 을 다른 프로그램이 쓰고 있어 {2} 로 열렸습니다.", &[&DEFAULT_PORT, &port]), vec![
+        tr("OBS 브라우저 소스에 넣어 둔 주소가 맞지 않을 수 있습니다."),
+        tr("워십프리젠터가 이미 켜져 있지 않은지 확인하고, 그 프로그램을 끈 뒤 다시 켜세요."),
+        tr_args("그대로 쓰려면 OBS 주소의 포트를 {1} 로 바꾸세요 (연결 → OBS 주소 복사).", &[&port]),
+    ]))
+}
+
+/// 자료 폴더에 쓸 수 있는지 (큐시트 · 설정 저장)
+pub fn check_data_dir(dir: &Path) -> Option<Value> {
+    use crate::i18n::{tr, tr_args};
+    let probe = dir.join(".wp-write-test");
+    let r = std::fs::write(&probe, b"x");
+    let _ = std::fs::remove_file(&probe);
+    r.err().map(|e| item("datadir", &tr("자료 폴더"), "fail", tr_args("자료 폴더에 쓸 수 없습니다: {1}", &[&e]), vec![dir.display().to_string(), tr("폴더 권한과 백신의 차단 기록을 확인하세요. 지금 바꾼 내용은 저장되지 않을 수 있습니다.")]))
+}
+
+/// OBS 마이크가 모두 꺼져 있으면 방송에 목소리가 나가지 않는다
+pub fn check_obs_mics(cache: &Value) -> Option<Value> {
+    use crate::i18n::tr;
+    let mics = cache["mics"].as_array().filter(|m| !m.is_empty() && cache["connected"] == true)?;
+    mics.iter().all(|m| m["muted"] == true).then(|| item("obsmic", &tr("OBS 마이크"), "warn", tr("마이크가 모두 음소거되어 있습니다."), vec![tr("연결 → OBS 원격 조작의 '마이크'에서 켜거나, OBS 오디오 믹서에서 켜세요.")]))
+}
+
+/// 시작 전 점검에서 알릴 것: 문제(fail) · 확인(warn)만. 새 버전 확인 실패는 예배와 상관없어 뺀다
+pub fn problems(result: &Value) -> Vec<Value> {
+    result["items"].as_array().into_iter().flatten().filter(|x| matches!(x["status"].as_str(), Some("fail" | "warn")) && x["id"] != "update").cloned().collect()
+}
+
 /// 업데이트 점검 (Electron diagnose.js:130-133 update): 확인 실패는 warn, 받아 둔 것은 info. 그 외에는 항목 없음.
 pub fn check_update(up: &Value) -> Option<Value> {
     use crate::i18n::{tr, tr_args};
@@ -251,6 +288,12 @@ pub fn diagnose(core: &mut Core, d: &Desktop) -> Value {
         out.push(x);
     }
 
+    if let Some(x) = check_obs_mics(&d.obs_ws).filter(|_| s["obs"]["enabled"] == true) {
+        out.push(x);
+    }
+    out.extend(check_port(port));
+    out.extend(check_data_dir(&core.data_dir));
+
     // 3. 내부망 출력
     let lan = crate::lan::status(core);
     if lan["enabled"] == true {
@@ -398,6 +441,19 @@ pub fn log_bundle(core: &mut Core, d: &Desktop, days: usize) -> (String, String)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_checks() {
+        assert!(check_port(DEFAULT_PORT).is_none() && check_port(0).is_none());
+        assert_eq!(check_port(37529).unwrap()["status"], "warn");
+        assert!(check_data_dir(&std::env::temp_dir()).is_none());
+        assert_eq!(check_data_dir(Path::new("Z:/없는/폴더")).unwrap()["status"], "fail");
+        assert!(check_obs_mics(&Value::Null).is_none());
+        assert!(check_obs_mics(&json!({ "connected": true, "mics": [{ "muted": true }, { "muted": false }] })).is_none());
+        assert!(check_obs_mics(&json!({ "connected": true, "mics": [{ "muted": true }] })).is_some());
+        let r = json!({ "items": [{ "id": "a", "status": "ok" }, { "id": "b", "status": "warn" }, { "id": "update", "status": "warn" }, { "id": "c", "status": "info" }, { "id": "d", "status": "fail" }] });
+        assert_eq!(problems(&r).iter().map(|x| x["id"].as_str().unwrap().to_string()).collect::<Vec<_>>(), ["b", "d"]);
+    }
     #[test]
     fn redacts() {
         let s = json!({ "triggerKey": "abc", "remote": { "pin": "1234", "port": 37540 }, "ai": { "keyEnc": "dp1:xx", "model": "m" }, "big": "가".repeat(400), "list": (0..40).collect::<Vec<_>>() });
