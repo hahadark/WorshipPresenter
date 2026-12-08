@@ -3,7 +3,7 @@
 //! - 정규화: Electron `src/core/cues.js:67-90 normalizeItem` 과 같은 칸·범위
 //!   `timer(분 1~240), stageMsg(200자), clearStage, logo:'on'|'off', bg:'hide'|'show', ovOn, ovOff(id|'*'),
 //!    stopMusic, companion('페이지/줄/칸, …'), stagePin('live'|'order'|프리셋 id), macro(id), dev:[{device,action}],
-//!    obsScene, obsStream:'start'|'stop', obsRecord:'start'|'stop'` + 순서의 `music`, `musicVolume(0~1, 기본 0.8)`
+//!    obsScene, obsStream:'start'|'stop', obsRecord:'start'|'stop', obsMic:'mute'|'unmute'` + 순서의 `music`, `musicVolume(0~1, 기본 0.8)`
 //! - 요약 글: Electron `cue.js actSummary` 와 같은 차례
 //! - 매크로로 저장: Electron `macropanel.js saveFrom` 이 보내는 `{ name, actions, music, musicVolume }`
 //!
@@ -77,6 +77,9 @@ pub fn normalize_actions(a: &Value) -> Value {
         if matches!(a[k].as_str(), Some("start") | Some("stop")) {
             act.insert(k.into(), a[k].clone());
         }
+    }
+    if matches!(a["obsMic"].as_str(), Some("mute") | Some("unmute")) {
+        act.insert("obsMic".into(), a["obsMic"].clone());
     }
     // 화면 구성 바꾸기 (로드맵 4단계): { <출력>: <구성 id | "full"> } — 출력 기본을 바꾸는 남는 동작
     if let Some(sc) = crate::scenectl::normalize_action(&a["scene"]) {
@@ -171,6 +174,9 @@ pub fn summary(settings: &Value, it: &Value) -> String {
     }
     if !s("obsRecord").is_empty() {
         out.push(if s("obsRecord") == "start" { tr("OBS 녹화 시작") } else { tr("OBS 녹화 끝") });
+    }
+    if !s("obsMic").is_empty() {
+        out.push(if s("obsMic") == "mute" { tr("OBS 마이크 끄기") } else { tr("OBS 마이크 켜기") });
     }
     out.extend(crate::scenectl::action_summary(settings, &a["scene"]));
     out.join(" · ")

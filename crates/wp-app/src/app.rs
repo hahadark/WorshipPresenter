@@ -2249,6 +2249,8 @@ impl Drop for App {
         self.out.close();
         crate::camscan::kill_all(); // 내가 띄운 카메라 도우미·미리보기 창만
         wp_core::agycli::kill_running(); // AI 채팅이 띄운 agy 가 남아 있으면 묶음째 끝냄
+        let obs = wp_core::obs::conf_from(self.core.lock().settings.get());
+        wp_core::obs::stop_auto_record(&obs); // 자동으로 켠 OBS 녹화가 남지 않게
         wp_core::sync::on_exit(&mut self.core.lock()); // [트랙 B] 끝날 때 동기화 파일 쓰기
         self.core.lock().flush();
     }

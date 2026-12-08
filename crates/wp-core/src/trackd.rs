@@ -642,6 +642,7 @@ pub fn output_toggled(c: &mut Core, before: bool, after: bool) {
         }
     }
     c.emit(Ev::Outputs);
+    crate::obs::kick(); // 예배당 화면 기준 자동 녹화를 바로 판단
 }
 
 /// Electron 판 cue.js runActions 와 같은 칸 (음악 재생은 조작 화면 몫이라 뺌)
@@ -710,6 +711,9 @@ pub fn run_item_actions(c: &mut Core, a: &Value, depth: u8) {
     if !s("obsRecord").is_empty() {
         obs_acts.push(json!({ "action": "record", "on": s("obsRecord") == "start" }));
     }
+    if !s("obsMic").is_empty() {
+        obs_acts.push(json!({ "action": "mic", "mute": s("obsMic") == "mute", "names": crate::obs::picked_mics(c.settings.get()) }));
+    }
     if devs.is_empty() && comp.is_empty() && obs_acts.is_empty() {
         c.emit(Ev::Live);
         c.emit(Ev::Ui);
@@ -742,6 +746,23 @@ pub fn run_item_actions(c: &mut Core, a: &Value, depth: u8) {
 }
 
 impl Core {
+    /// OBS 자동 녹화("" · "stream" · "screen")와 함께 끄고 켤 마이크(빈 목록 = 모두)
+    pub fn set_obs_auto(&mut self, auto: Option<&str>, mics: Option<&[String]>) {
+        self.settings.update(|d| {
+            if !d["obs"].is_object() {
+                d["obs"] = json!({});
+            }
+            if let Some(a) = auto {
+                d["obs"]["autoRecord"] = json!(if matches!(a, "stream" | "screen") { a } else { "" });
+            }
+            if let Some(m) = mics {
+                d["obs"]["mics"] = json!(m);
+            }
+        });
+        crate::obs::kick();
+        self.emit(Ev::Ui);
+    }
+
     /// OBS 설정 저장 (비밀번호는 DPAPI 로)
     pub fn set_obs(&mut self, enabled: bool, host: &str, port: u16, password: Option<&str>) {
         let enc = password.map(|p| if p.is_empty() { String::new() } else { crate::dpapi::encrypt(p) });

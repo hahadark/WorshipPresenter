@@ -166,7 +166,7 @@ pub fn frame(app: &mut App, ctx: &egui::Context) {
             Win::Update => "새 버전",
         };
         // 떠 있는 창 기본 자리: 큐시트·메뉴줄을 가리지 않게 (widgets::float_pos)
-        let size = match w { Win::Bulletin | Win::Output => [620.0, 720.0], Win::Update => [600.0, 620.0], Win::Obs => [560.0, 480.0] };
+        let size = match w { Win::Bulletin | Win::Output => [620.0, 720.0], Win::Update => [600.0, 620.0], Win::Obs => [560.0, 640.0] };
         crate::widgets_win::window(ctx, title, wp_core::i18n::tr(title), size).open(&mut keep).show(ctx, |ui| match w {
             Win::Bulletin => bulletin_ui(ui, &core),
             Win::Output => output_ui(ui, app),
@@ -773,6 +773,41 @@ fn obs_ui(ui: &mut egui::Ui, core: &Shared) {
                 act = Some(json!({ "action": "record" }));
             }
         });
+        // 마이크: 줄마다 지금 상태 단추 · '함께' 표시는 아래 단추 · 순서 자동 동작 · 외부 단추가 한꺼번에 바꿀 마이크
+        let mics: Vec<(String, bool)> = st["mics"].as_array().into_iter().flatten().map(|m| (m["name"].as_str().unwrap_or("").to_string(), m["muted"] == true)).collect();
+        crate::widgets::group_head(ui, &wp_core::i18n::tr("마이크"));
+        if mics.is_empty() {
+            ui.label(RichText::new(wp_core::i18n::tr("OBS 에 마이크(오디오 입력 캡처) 소스가 없습니다.")).small().color(crate::theme::pal().muted));
+        } else {
+            let saved = wp_core::obs::picked_mics(core.lock().settings.get());
+            let mut picked: Vec<String> = mics.iter().map(|m| m.0.clone()).filter(|n| saved.is_empty() || saved.contains(n)).collect();
+            let mut pick_changed = false;
+            for (name, muted) in &mics {
+                ui.horizontal(|ui| {
+                    let mut on = picked.contains(name);
+                    if mics.len() > 1 && ui.checkbox(&mut on, "").on_hover_text(wp_core::i18n::tr("한꺼번에 끄고 켤 때 함께")).changed() {
+                        if on { picked.push(name.clone()) } else { picked.retain(|n| n != name) }
+                        pick_changed = true;
+                    }
+                    if ui.button(wp_core::i18n::tr(if *muted { "켜기" } else { "끄기" })).clicked() {
+                        act = Some(json!({ "action": "mic", "name": name, "mute": !muted }));
+                    }
+                    ui.label(name);
+                    let (txt, col) = if *muted { ("음소거", crate::theme::pal().warn) } else { ("켜짐", crate::theme::pal().muted) };
+                    ui.label(RichText::new(wp_core::i18n::tr(txt)).small().color(col));
+                });
+            }
+            if pick_changed && !picked.is_empty() {
+                let all = picked.len() == mics.len();
+                core.lock().set_obs_auto(None, Some(if all { &[] } else { &picked }));
+            }
+            if mics.len() > 1 {
+                let any_on = mics.iter().any(|(n, m)| !m && picked.contains(n));
+                if ui.button(wp_core::i18n::tr(if any_on { "마이크 모두 끄기" } else { "마이크 모두 켜기" })).clicked() {
+                    act = Some(json!({ "action": "mic", "mute": any_on, "names": picked }));
+                }
+            }
+        }
         if let Some(a) = act {
             s.obs_err.clear();
             drop(s);
@@ -784,6 +819,25 @@ fn obs_ui(ui: &mut egui::Ui, core: &Shared) {
             ui.spinner();
             ui.label(wp_core::i18n::tr("OBS 확인 중…"));
         });
+    }
+    if en {
+        crate::widgets::group_head(ui, &wp_core::i18n::tr("자동 녹화"));
+        let cur = o["autoRecord"].as_str().unwrap_or("").to_string();
+        let name = |v: &str| wp_core::i18n::tr(match v { "stream" => "OBS 방송을 시작하고 끝낼 때", "screen" => "예배당 화면을 켜고 끌 때", _ => "안 함" });
+        let mut pick = cur.clone();
+        egui::ComboBox::from_id_salt("obs-autorec").selected_text(name(&cur)).width(260.0).show_ui(ui, |ui| {
+            for v in ["", "stream", "screen"] {
+                ui.selectable_value(&mut pick, v.to_string(), name(v));
+            }
+        });
+        if pick != cur {
+            core.lock().set_obs_auto(Some(&pick), None);
+        }
+        if wp_core::obs::auto_recording() {
+            ui.label(RichText::new(wp_core::i18n::tr("자동으로 켠 녹화가 진행 중입니다.")).small().color(crate::theme::pal().ok_text));
+        }
+        ui.label(RichText::new(wp_core::i18n::tr("직접 켠 녹화는 끄지 않고, 도중에 직접 끄면 그 예배 동안은 다시 켜지 않습니다.")).small().color(crate::theme::pal().muted));
+        ui.add_space(6.0);
     }
     // 개발자 용어(actions·obsScene) 대신 화면에 보이는 이름으로 (휴리스틱 평가 12번)
     ui.label(RichText::new(wp_core::i18n::tr("순서 편집칸의 '송출할 때 자동으로'에서 OBS 장면·방송·녹화를 고르면, 그 순서를 송출할 때 OBS 도 함께 바뀝니다.")).small().color(crate::theme::pal().muted));

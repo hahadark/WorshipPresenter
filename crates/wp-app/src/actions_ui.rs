@@ -1,7 +1,7 @@
 //! 순서 편집칸: 배경 음악 + '⚡ 송출할 때 자동으로' (Electron `cue.js:833-852 actionsHtml` · `obsActHtml` · `devicepanel.js actionHtml`)
 //!
 //! - 저장 키는 Electron 과 같다: `it.music`, `it.musicVolume`, `it.actions.{timer, stageMsg, clearStage, logo, bg, ovOn, ovOff,
-//!   stopMusic, macro, stagePin, obsScene, obsStream, obsRecord, companion, dev[]}`. 비우면 키를 지운다.
+//!   stopMusic, macro, stagePin, obsScene, obsStream, obsRecord, obsMic, companion, dev[]}`. 비우면 키를 지운다.
 //! - 정규화(범위·길이)는 저장할 때 `wp_core::actions::normalize_item_actions` 가 한다 (app.rs editor). 편집 중 글은 그대로 둔다.
 //! - 실행은 `wp_core::trackd::run_item_actions` (여기서는 호출하지 않음). '보내 보기'·'눌러 보기'는 그 자리에서 한 번 보낸다.
 //! - OBS 장면 목록: 연결 → OBS 원격 조작 창의 상태 캐시(`trackd_ui::obs_state`)에 장면이 있으면 콤보, 없으면 글 입력.
@@ -353,6 +353,8 @@ pub fn item_fields(ui: &mut egui::Ui, e: &mut Value, core: &Shared) -> bool {
             ch |= combo(ui, e, "obsStream", &[keep.clone(), ("start".into(), tr("시작")), ("stop".into(), tr("끝"))], 80.0);
             ui.label(tr("녹화"));
             ch |= combo(ui, e, "obsRecord", &[keep.clone(), ("start".into(), tr("시작")), ("stop".into(), tr("끝"))], 80.0);
+            ui.label(tr("마이크"));
+            ch |= combo(ui, e, "obsMic", &[keep.clone(), ("mute".into(), tr("끄기")), ("unmute".into(), tr("켜기"))], 80.0);
             if !connected && ui.button(if enabled { tr("OBS 연결 안 됨…") } else { tr("OBS 연결하기…") }).on_hover_text(tr("연결 → OBS 원격 조작")).clicked() {
                 crate::trackd_ui::open(crate::trackd_ui::Win::Obs);
             }
