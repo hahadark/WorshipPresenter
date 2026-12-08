@@ -73,6 +73,7 @@ mod prolayout_ui; // (나) 고정 배치: 큐시트 판 · 뷰어 둘 · 인스�
 mod timeline_ui; // (나) 아래 예배 시간표 (보기 전용)
 mod cue_ui; // 디자인 2단계: 왼쪽 큐시트 패널
 mod cuemgr_ui; // [갈래 C] 큐시트 관리 창 (cuemanager.js)
+mod trouble_ui; // 도움말 → 증상별 문제 해결
 mod pptsplit_ui; // [갈래 C] 한 PPT 를 여러 순서로 나누기 창 (cue.js openSplit)
 mod ctx_ui; // [갈래 C] 오른쪽 클릭 메뉴: 본문 줄 · 라이브러리 · 패널 (ctxmenu.js)
 

@@ -410,6 +410,7 @@ pub fn handle_menu(id: &str) -> bool {
         "a:help-news" => open_link(&format!("{REPO}/releases")),
         "a:help-issue" => open_link(&format!("{REPO}/issues")),
         "a:help-keys" => *KEYS_OPEN.lock() = true,
+        "a:help-trouble" => crate::trouble_ui::open(),
         _ => return false,
     }
     true
