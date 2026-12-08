@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const pad = n => String(n).padStart(2, '0');
-  const EN = { now: 'Now', next: 'Next', conn: 'Disconnected — reconnecting…' };
+  const EN = { now: 'Now', next: 'Next', nextsong: 'Next song', conn: 'Disconnected — reconnecting…' };
   let timer = null, offset = 0;
   function tick() {
     const d = new Date();

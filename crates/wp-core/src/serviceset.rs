@@ -571,6 +571,46 @@ mod tests {
         let _ = std::fs::remove_dir_all(&usb);
     }
 
+    /// 찬송가 PPT: 만들어 둔 그림(hymn-cache)이 따라가서, 원본이 없어도 다시 만들지 않고 송출된다
+    #[test]
+    fn hymn_ppt_images_travel_with_the_set() {
+        let pc1 = tmpdir("h1");
+        let hymns = tmpdir("hfolder");
+        let pc2 = tmpdir("h2");
+        let usb = tmpdir("husb");
+        let ppt = hymns.join("001 지어낸 찬송.pptx");
+        std::fs::write(&ppt, b"fake-ppt").unwrap();
+        let file = usb.join(format!("찬송.{EXT}"));
+        let key = "0123456789abcdef";
+        {
+            let mut c = core_at(&pc1);
+            c.settings.update(|d| d["hymnFolders"] = json!([{ "name": "찬송", "path": hymns.to_string_lossy() }]));
+            let cache = pc1.join("hymn-cache").join(key);
+            std::fs::create_dir_all(&cache).unwrap();
+            std::fs::write(cache.join("slide-001.png"), b"slide-png").unwrap();
+            let meta = json!({ "key": key, "file": ppt.to_string_lossy(), "mode": "slides", "slides": [format!("/hymn/{key}/slide-001.png")], "slideTexts": ["가"], "scores": [], "texts": [] });
+            std::fs::write(cache.join("meta.json"), meta.to_string()).unwrap();
+            c.new_cue("찬송").unwrap();
+            let mut it = crate::core::new_item("hymn", "1장 지어낸 찬송");
+            it["file"] = json!(ppt.to_string_lossy());
+            it["number"] = json!(1);
+            c.add_item(it, None);
+            write(&plan(&c).unwrap(), &file).unwrap();
+        }
+        std::fs::remove_dir_all(&pc1).unwrap();
+        std::fs::remove_dir_all(&hymns).unwrap();
+        let r = open_set(&pc2, &file, &json!({})).unwrap();
+        let dir = PathBuf::from(r["dir"].as_str().unwrap());
+        let mut s = core_at(&dir);
+        assert!(s.send_item(0), "{:?}", s.toast);
+        let live = s.pres.live_state();
+        assert_eq!(live["slide"]["image"], format!("/hymn/{key}/slide-001.png"));
+        assert_eq!(std::fs::read(crate::hymns::cache_path(&s, key, "slide-001.png").unwrap()).unwrap(), b"slide-png");
+        drop(s);
+        let _ = std::fs::remove_dir_all(&pc2);
+        let _ = std::fs::remove_dir_all(&usb);
+    }
+
     #[test]
     fn unsafe_names_are_rejected() {
         for bad in ["../x", "a/../../x", "C:/x", ""] {

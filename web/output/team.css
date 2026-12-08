@@ -36,3 +36,26 @@ p { margin: 0; }
   .card .big { font-size: 2.4em; }
 }
 @media (max-height: 520px) and (orientation: landscape) { header { padding: .2em 1em; } .card .big { font-size: 1.3em; } .mc main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); } }
+
+/* 찬양팀 패드 */
+.key { font-weight: 800; border: 1px solid var(--sub); border-radius: .35em; padding: .05em .45em; white-space: nowrap; }
+.pad header .cue { font-size: 1.3em; }
+.pad main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: .4em; }
+.sheet { flex: 1; min-height: 0; overflow: auto; text-align: center; }
+.sheet img { display: block; margin: 0 auto; width: 100%; height: 100%; object-fit: contain; }
+.sheet.wide img { height: auto; }
+.lyrics { flex: 1; min-height: 0; overflow-y: auto; padding: 0 .5em 40vh; font-size: clamp(22px, 2.6vw + 12px, 54px); font-weight: 700; line-height: 1.45; position: relative; }
+.lyrics .block { border-left: .25em solid transparent; padding: .35em .5em; opacity: .5; }
+.lyrics .block.now { border-left-color: var(--live); background: var(--panel); opacity: 1; }
+.lyrics .lb { font-size: .55em; color: var(--sub); }
+.lyrics .cl { white-space: pre-wrap; }
+.lyrics .cl.chords { line-height: 1.15; margin-top: .85em; }
+.lyrics .cs { position: relative; display: inline-block; white-space: pre; }
+.lyrics .ch { position: absolute; left: 0; bottom: 100%; font-size: .72em; font-weight: 800; color: #8fd0ff; white-space: nowrap; }
+.idle { margin: auto; text-align: center; color: var(--sub); font-size: 1.5em; padding: 1em; }
+.pad nav { display: flex; align-items: center; justify-content: center; gap: .6em; padding: .2em; }
+.pad nav button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: .5em; min-width: 2.8em; min-height: 2.4em; }
+.pad footer { margin: 0 .5em .5em; padding: .4em .8em; }
+.pad footer h2 { margin: 0; }
+.pad footer .big { font-size: 1.2em; }
+@media (max-height: 520px) { .pad header { padding: .15em .8em; } .pad footer { display: flex; gap: .8em; align-items: center; } }

@@ -122,7 +122,7 @@ pub fn menus() -> Vec<Menu> {
             itd("d:lan", "내부망 출력", "다른 PC 의 OBS", ""),
             line(),
             it("d:remote", "휴대폰 리모컨", ""),
-            itd("d:team", "사회석 진행표", "보기 전용 주소 · QR", ""),
+            itd("d:team", "진행표 · 찬양팀 패드", "보기 전용 주소 · QR", ""),
             itd("d:phonecam", "휴대폰 카메라", "QR 로 연결", ""),
             itd("d:webedit", "웹 편집기", "다른 컴퓨터에서 큐시트 고치기", ""),
             itd("d:cloud", "웹 계정 · 클라우드", "로그인 · 교회 중계 큐", ""), // 설정 → 웹 계정 · 클라우드 분류 (webacct_ui, 사관님 결정 Q2)

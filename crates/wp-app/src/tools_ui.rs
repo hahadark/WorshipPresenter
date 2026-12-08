@@ -125,7 +125,7 @@ pub fn show(ctx: &egui::Context, core: &Shared) {
             Tool::Lan => "내부망 출력",
             Tool::PhoneCam => "휴대폰 카메라",
             Tool::WebEdit => "웹 편집기",
-            Tool::Team => "사회석 진행표",
+            Tool::Team => "진행표 · 찬양팀 패드",
         };
         // 떠 있는 창 기본 자리 (widgets::float_pos) · 제목 번역
         crate::widgets_win::window(ctx, title, wp_core::i18n::tr(title), [580.0, 540.0]).open(&mut keep).show(ctx, |ui| match t {
@@ -445,7 +445,8 @@ fn team(ui: &mut egui::Ui, core: &Shared) {
         (wp_core::lan::info(&mut c), c.port)
     };
     let mut en = st["enabled"].as_bool().unwrap_or(false);
-    ui.add(egui::Label::new(tr("사회자 · 반주자가 휴대폰 · 태블릿 · 모니터의 브라우저로 여는 보기 전용 화면입니다. 지금 순서 · 다음 순서 · 전체 순서와 시각 · 운영자 메시지가 보입니다.")).wrap());
+    ui.add(egui::Label::new(tr("휴대폰 · 태블릿 · 모니터의 브라우저로 여는 보기 전용 화면입니다. 송출을 따라 저절로 바뀝니다.")).wrap());
+    ui.add(egui::Label::new(tr("진행표(사회자 · 반주자): 지금 · 다음 순서, 전체 순서와 시각, 운영자 메시지. 패드(찬양팀): 지금 곡의 악보나 가사와 코드, 다음 곡과 Key. 악보는 순서 편집칸에서 붙입니다.")).wrap());
     ui.add(egui::Label::new(RichText::new(tr("운영자 메시지는 화면 → 무대 화면에서 보냅니다.")).small().color(crate::theme::pal().muted)).wrap());
     if ui.checkbox(&mut en, tr("같은 와이파이의 기기에서 열기 (내부망 출력 켜기)")).changed() {
         changed(core, |d| d["lanOutput"]["enabled"] = json!(en));
@@ -457,7 +458,7 @@ fn team(ui: &mut egui::Ui, core: &Shared) {
     if !err.is_empty() {
         ui.colored_label(crate::theme::pal().danger_text, err);
     }
-    for (k, label) in [("mc", "사회석 진행표")] {
+    for (k, label) in [("mc", "사회석 진행표"), ("pad", "찬양팀 패드")] {
         crate::widgets::group_head(ui, &tr(label));
         copy_row(ui, "이 PC", &format!("http://127.0.0.1:{port}/outputs/{k}"));
         let urls: Vec<&str> = st[k].as_array().into_iter().flatten().filter_map(|u| u.as_str()).collect();
@@ -465,7 +466,7 @@ fn team(ui: &mut egui::Ui, core: &Shared) {
             copy_row(ui, "다른 기기", u);
         }
         if let Some(u) = urls.first() {
-            qr(ui, u, 150.0);
+            qr(ui, u, 130.0);
         }
     }
 }

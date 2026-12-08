@@ -1120,6 +1120,10 @@ impl App {
                         changed |= crate::parity_ui::editor(ui, e, &cams); // [트랙 A] 카메라 · 슬라이드쇼 · 영상
                     }
                 }
+                // 악보: 찬양팀 패드(/outputs/pad)에 보일 그림 · PDF
+                if matches!(ty.as_str(), "hymn" | "song") || e["score"] == true {
+                    changed |= ce_row(ui, &tr("악보"), |ui| crate::sheets_ui::row(ui, e, core));
+                }
                 // 외부 큐 연동 · 교회 중계 큐를 켰을 때만: 슬라이드마다 부분 표시 (PPT 는 슬라이드 번호 차례, 공지·찬양은 글 묶음 차례)
                 if matches!(ty.as_str(), "hymn" | "text" | "song") && { let s = core.lock().settings.get().clone(); s["cueLink"]["enabled"].as_bool().unwrap_or(false) || s["cueLink"]["church"].as_bool().unwrap_or(false) } {
                     changed |= ce_row(ui, &tr("부분 표시"), |ui| {
@@ -1996,6 +2000,11 @@ impl App {
                 log::info!("점검: PPT 내보내기 {r:?}");
             }
             if let Some(i) = std::env::args().position(|x| x == "--item").and_then(|i| std::env::args().nth(i + 1)).and_then(|x| x.parse().ok()) { self.sel = Some(i); acts.push(Act::PreviewItem(i)); }
+            // 점검용 --attach-sheet <파일>: --item 으로 고른 순서에 악보 붙이기 (편집칸 '악보 붙이기…' 와 같은 길)
+            if let (Some(f), Some(i)) = (std::env::args().position(|x| x == "--attach-sheet").and_then(|i| std::env::args().nth(i + 1)), self.sel) {
+                let id = self.core.lock().cue.as_ref().and_then(|c| c.items.get(i)).and_then(|x| x["id"].as_str().map(String::from));
+                if let Some(id) = id { crate::sheets_ui::attach(ctx.clone(), &self.core, id, vec![f.into()]); }
+            }
             if send { acts.push(Act::SendPreview); }
             // 점검용 --scene-stage N: 화면 구성 단추 줄의 N번째(1부터) 단추를 누른 것처럼 (Ctrl+N)
             if let Some(n) = std::env::args().position(|x| x == "--scene-stage").and_then(|i| std::env::args().nth(i + 1)).and_then(|x| x.parse::<usize>().ok()) {

@@ -334,6 +334,7 @@ pub fn output_routes(core: Shared) -> Router<Shared> {
         .route("/outputs/overlay", get(move || { let w = w2.clone(); async move { send_file(&w, "output/index.html").await } }))
         .route("/outputs/stage", get(move || { let w = w3.clone(); async move { send_file(&w, "output/stage.html").await } }))
         .route("/outputs/mc", get({ let w = web.clone(); move || { let w = w.clone(); async move { send_file(&w, "output/mc.html").await } } })) // 사회석 진행표
+        .route("/outputs/pad", get({ let w = web.clone(); move || { let w = w.clone(); async move { send_file(&w, "output/pad.html").await } } })) // 찬양팀 패드
         // 추가 출력 /outputs/out-… (로드맵 3단계)은 예배당 화면과 같은 페이지 — output.js 가 주소 끝 이름으로 자기 출력을 안다
         .route("/outputs/{*f}", get({ let w = web.clone(); move |State(c): State<Shared>, axum::extract::Path(f): axum::extract::Path<String>| { let w = w.clone(); async move { if crate::outputs::find_extra(c.lock().settings.get(), &f).is_some() { send_file(&w, "output/index.html").await } else { send_file(&w.join("output"), &f).await } } } }))
         .route("/shared/{*f}", get(move |axum::extract::Path(f): axum::extract::Path<String>| { let w = w4.clone(); async move { send_file(&w.join("shared"), &f).await } }))

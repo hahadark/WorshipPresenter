@@ -12,6 +12,7 @@ mod panel_ui;
 mod names_ui;
 mod readings_ui; // 교독문 창 · 성찬 예식 넣기
 mod set_ui; // 비상용 예배 세트
+mod sheets_ui; // 악보 붙이기 (찬양팀 패드)
 mod firewall_ui; // 방화벽 확인 · 열기 줄 // 이름 자막 창 (명단 · 띄우기 · 모양)
 mod quick_ui; // 디자인 2단계: 빠른 설정 안쪽 (tplcontrols basic)
 mod center_ui; // 디자인 2단계: 가운데 본문 패널 (머리·목록·격자·주석)

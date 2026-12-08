@@ -164,6 +164,7 @@ impl App {
         self.names_window(ctx); // 이름 자막
         self.readings_window(ctx); // 교독문
         self.set_window(ctx); // 비상용 예배 세트
+        self.apply_sheets(); // 악보 붙이기 (PDF 변환이 끝난 것)
         self.trouble_window(ctx); // 증상별 문제 해결
         self.music_tick(ctx);
         self.system_windows(ctx);

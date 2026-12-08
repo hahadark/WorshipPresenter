@@ -48,10 +48,10 @@ fn pct_encode(s: &str) -> String {
 pub fn allowed(method: &Method, path: &str, query_client: Option<&str>) -> bool {
     if method == Method::GET {
         if path == "/events" {
-            return matches!(query_client, Some("main" | "overlay" | "stage" | "mc")) || query_client.is_some_and(extra_name);
+            return matches!(query_client, Some("main" | "overlay" | "stage" | "mc" | "pad")) || query_client.is_some_and(extra_name);
         }
         // 추가 출력 /outputs/out-… (로드맵 3단계): 이름 모양만 여기서 보고, 있는 출력인지는 서버가 본다 (없으면 예배당 / 404)
-        let out_page = matches!(path, "/outputs/main" | "/outputs/overlay" | "/outputs/stage" | "/outputs/mc") || path.strip_prefix("/outputs/").is_some_and(extra_name);
+        let out_page = matches!(path, "/outputs/main" | "/outputs/overlay" | "/outputs/stage" | "/outputs/mc" | "/outputs/pad") || path.strip_prefix("/outputs/").is_some_and(extra_name);
         let out_asset = path.strip_prefix("/outputs/").is_some_and(|f| !f.contains('/') && (f.ends_with(".js") || f.ends_with(".css")) && f.chars().all(|c| c.is_alphanumeric() || "._-".contains(c)));
         return out_page || out_asset || path.starts_with("/shared/") || path.starts_with("/media/") || path == "/lib/file" || path.starts_with("/hymn/") || path.starts_with("/hymnal/score/");
     }
@@ -105,7 +105,7 @@ pub fn status(core: &Core) -> Value {
     let addrs = crate::remote::lan_addresses();
     let mk = |p: &str| if run.is_some() { addrs.iter().map(|a| format!("http://{a}:{port}{p}?key={key}")).collect::<Vec<_>>() } else { vec![] };
     json!({ "enabled": s["enabled"].as_bool().unwrap_or(false), "running": run.is_some(), "port": port, "error": ERROR.lock().clone(),
-        "main": mk("/outputs/main"), "overlay": mk("/outputs/overlay"), "stage": mk("/outputs/stage"), "mc": mk("/outputs/mc") })
+        "main": mk("/outputs/main"), "overlay": mk("/outputs/overlay"), "stage": mk("/outputs/stage"), "mc": mk("/outputs/mc"), "pad": mk("/outputs/pad") })
 }
 
 /// 새 열쇠 (lanOutputInfo · newLanKey)
@@ -169,6 +169,7 @@ mod tests {
         assert!(!allowed(&Method::GET, "/outputs/../x.js", None));
         assert!(allowed(&Method::GET, "/events", Some("overlay")));
         assert!(allowed(&Method::GET, "/outputs/mc", None) && allowed(&Method::GET, "/events", Some("mc")) && allowed(&Method::GET, "/outputs/team.css", None));
+        assert!(allowed(&Method::GET, "/outputs/pad", None) && allowed(&Method::GET, "/events", Some("pad")));
         assert!(!allowed(&Method::GET, "/events", Some("control")));
         // 추가 출력 (로드맵 3단계)
         assert!(allowed(&Method::GET, "/outputs/out-lobby1", None));
