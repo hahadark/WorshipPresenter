@@ -386,6 +386,13 @@
     const y = f._yt || (f._yt = { time: 0, dur: 0, state: -1, ready: false });
     if (m.event === 'onReady' || m.event === 'initialDelivery' || m.event === 'infoDelivery') y.ready = true;
     const info = m.info || {};
+    // 못 트는 영상 (101·150 퍼가기 막힘 · 100 없음) → 조작 화면에 알림
+    if (m.event === 'onReady' || m.event === 'initialDelivery') ytSend(f, 'addEventListener', ['onError']);
+    if (m.event === 'onError') {
+      const k = lastPayload && lastPayload.video && lastPayload.video.key;
+      if (k) fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WorshipCue': '1' }, body: JSON.stringify({ cmd: 'videoError', args: { key: k, code: +m.info || 0 } }) }).catch(() => {});
+      return;
+    }
     if (typeof info.currentTime === 'number') y.time = info.currentTime;
     if (typeof info.playerState === 'number') y.state = info.playerState;
     const lp = lastPayload;

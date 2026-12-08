@@ -1022,7 +1022,7 @@ pub(crate) fn add(app: &mut App, ctx: &egui::Context, ty: &str, acts: &mut Vec<A
         "video" => acts.push(Act::AddItem("video", Some(json!({ "title": tr("영상"), "file": "", "sound": true, "volume": 1, "endAction": "hold", "loop": false })))),
         // 유튜브: 영상 순서에 주소를 넣는다 (편집칸이 열리면 주소 칸에 붙여 넣기)
         "pdf" => pick_pdf(app),
-        "youtube" => acts.push(Act::AddItem("video", Some(json!({ "title": tr("유튜브"), "file": "", "sound": true, "volume": 1, "endAction": "hold", "loop": false })))),
+        "youtube" => acts.push(Act::AddItem("video", Some(wp_core::youtube::new_extra("")))),
         "audio" => acts.push(Act::AddItem("audio", Some(json!({ "title": tr("음악"), "file": "" })))),
         "blank" => acts.push(Act::AddItem("blank", Some(json!({ "mode": "background" })))),
         // 지금 검색한 장절이 있으면 그것으로 채운다 (없으면 빈 성경 순서)

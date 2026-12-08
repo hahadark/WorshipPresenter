@@ -335,6 +335,10 @@ pub fn editor(ui: &mut egui::Ui, e: &mut Value, known_cameras: &[(String, String
                 crate::widgets::mark("yt-url", r.rect);
                 if r.changed() {
                     if wp_core::youtube::is_youtube(&s) {
+                        // 파일 영상에 처음 유튜브 주소를 넣으면 방송에는 내보내지 않는 것이 기본
+                        if yt.is_none() && e.get("toObs").is_none() {
+                            e["toObs"] = json!(false);
+                        }
                         e["file"] = json!(s.trim());
                         changed = true;
                     }
@@ -346,6 +350,15 @@ pub fn editor(ui: &mut egui::Ui, e: &mut Value, known_cameras: &[(String, String
             });
             if let Some((vid, start)) = &yt {
                 ui.label(RichText::new(wp_core::i18n::tr_args("유튜브 {1}{2} · 인터넷이 있어야 재생됩니다. 올린 사람이 퍼가기를 막은 영상은 재생되지 않습니다.", &[vid, &if *start > 0 { format!(" ({start}초부터)") } else { String::new() }])).small().color(crate::theme::pal().muted));
+                if let Some(why) = wp_core::youtube::embed_problem(vid) {
+                    ui.colored_label(crate::theme::pal().warn, why);
+                }
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1)); // 확인 결과가 늦게 온다
+            }
+            let mut air = e["toObs"] != false;
+            if ui.checkbox(&mut air, wp_core::i18n::tr("OBS 화면에도 내보내기")).on_hover_text(wp_core::i18n::tr("끄면 예배당 화면에서만 재생되고 방송(OBS)에는 카메라 화면이 그대로 남습니다. 소리는 늘 예배당 화면 창에서만 납니다.")).changed() {
+                e["toObs"] = json!(air);
+                changed = true;
             }
             ui.horizontal(|ui| {
                 let mut snd = e["sound"].as_bool().unwrap_or(true);

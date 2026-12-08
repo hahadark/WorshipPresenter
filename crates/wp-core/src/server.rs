@@ -275,6 +275,7 @@ async fn command(State(core): State<Shared>, headers: HeaderMap, local: Option<a
     match b["cmd"].as_str() {
         Some("videoMeta") => { core.lock().video_meta(b["args"]["key"].as_str().unwrap_or(""), b["args"]["duration"].as_f64()); Json(json!({ "ok": true, "result": null })).into_response() }
         Some("videoEnded") => { core.lock().video_ended(b["args"]["key"].as_str().unwrap_or(""), b["args"]["duration"].as_f64()); Json(json!({ "ok": true, "result": null })).into_response() } // [트랙 B]
+        Some("videoError") => { core.lock().video_error(b["args"]["key"].as_str().unwrap_or(""), b["args"]["code"].as_i64().unwrap_or(0)); Json(json!({ "ok": true, "result": null })).into_response() }
         // 카메라 도우미(/helper/cameras)가 보낸 장치 목록: 일회용 토큰·개수·길이를 검사한다 (cameras::parse_devices)
         Some("cameraDevices") => match core.lock().receive_camera_devices(&b["args"]) {
             Ok(n) => Json(json!({ "ok": true, "result": { "count": n } })).into_response(),

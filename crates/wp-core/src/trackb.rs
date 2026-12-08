@@ -18,6 +18,7 @@ pub struct TrackB {
     pub video: Option<Video>,
     /// 출력 화면이 확인한 파일별 길이(초). 사용자 자료에는 저장하지 않는다.
     pub video_lengths: std::collections::HashMap<String, f64>,
+    pub video_failed: String, // 못 튼다고 이미 알린 재생 키
     pub undo: Undo,
     pub fired: Vec<String>,
     /// 영상 키를 만든 LIVE version (같은 슬라이드면 이어서)
@@ -210,6 +211,16 @@ impl Core {
     }
     /// 출력 화면이 알리는 '영상 끝남' → 끝나면(endAction): hold 그대로 · black 글자 숨김 · next 다음 슬라이드
     /// duration: 출력 화면이 잰 영상 길이(초). 끝난 자리를 기억해 둬야 다른 출력이 처음으로 돌아가지 않는다 (Electron 과 같게)
+    /// 출력 화면의 유튜브 재생기가 못 튼다고 알려 옴 → 조작 화면에 한 번 알린다 (여러 출력이 같은 말을 한다)
+    pub fn video_error(&mut self, key: &str, code: i64) {
+        if !self.b.video.as_ref().is_some_and(|v| v.key == key) || self.b.video_failed == key {
+            return;
+        }
+        self.b.video_failed = key.to_string();
+        log::warn!("유튜브 재생 불가 (오류 {code})");
+        self.notify(crate::i18n::tr_args("유튜브: {1}", &[&crate::youtube::why(code)]), "error");
+    }
+
     pub fn video_ended(&mut self, key: &str, duration: Option<f64>) {
         let Some(v) = self.b.video.as_mut() else { return };
         if v.key != key || v.ended {

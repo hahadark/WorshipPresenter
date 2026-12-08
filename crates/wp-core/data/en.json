@@ -1,4 +1,11 @@
 {
+  "유튜브 밖에서는 재생할 수 없는 영상입니다 (올린 사람이 퍼가기를 막았거나 볼 수 없는 영상).": "This video cannot play outside YouTube (embedding is disabled or the video is unavailable).",
+  "없거나 비공개인 영상입니다.": "The video does not exist or is private.",
+  "유튜브 주소가 잘못되었습니다.": "The YouTube link is invalid.",
+  "이 영상은 여기서 재생할 수 없습니다.": "This video cannot be played here.",
+  "유튜브: {1}": "YouTube: {1}",
+  "OBS 화면에도 내보내기": "Also send to the OBS output",
+  "끄면 예배당 화면에서만 재생되고 방송(OBS)에는 카메라 화면이 그대로 남습니다. 소리는 늘 예배당 화면 창에서만 납니다.": "When off, the video plays on the sanctuary screen only and the OBS broadcast keeps showing the camera. Sound always comes from the sanctuary window only.",
   "파일이 너무 큽니다 (8MB 까지).": "The file is too large (up to 8MB).",
   "교독문을 찾지 못했습니다. '1. 제목' 줄 아래에 본문이 있는 글 파일인지 확인하세요.": "No responsive readings found. Check that the text file has a '1. Title' line followed by the text.",
   "교독문…": "Responsive reading…",

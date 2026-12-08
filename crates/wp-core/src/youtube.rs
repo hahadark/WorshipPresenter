@@ -77,9 +77,59 @@ pub fn is_youtube(url: &str) -> bool {
     parse(url).is_some()
 }
 
+/// 새 유튜브 순서의 기본 칸. 방송(OBS 출력)에는 내보내지 않는 것이 기본 — 남의 영상이 방송에 실리면 저작권 경고를 받을 수 있다
+/// (예배송출과 같은 기본값). 예전에 만든 순서(toObs 칸 없음)는 그대로 나간다.
+pub fn new_extra(url: &str) -> serde_json::Value {
+    serde_json::json!({ "title": crate::i18n::tr("유튜브"), "file": url.trim(), "sound": true, "volume": 1, "endAction": "hold", "loop": false, "toObs": false })
+}
+
+/// 재생기가 알려 준 오류 번호 · 확인 요청의 HTTP 번호 → 사용자에게 보일 까닭
+pub fn why(code: i64) -> String {
+    crate::i18n::tr(match code {
+        101 | 150 | 401 | 403 => "유튜브 밖에서는 재생할 수 없는 영상입니다 (올린 사람이 퍼가기를 막았거나 볼 수 없는 영상).",
+        100 | 400 | 404 => "없거나 비공개인 영상입니다.",
+        2 => "유튜브 주소가 잘못되었습니다.",
+        _ => "이 영상은 여기서 재생할 수 없습니다.",
+    })
+}
+
+static CHECKED: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<String, Option<i64>>>> = once_cell::sync::Lazy::new(Default::default);
+
+/// 퍼가기가 되는 영상인지 미리 확인 (oEmbed, 열쇠 없음). 기다리지 않는다: 처음이면 뒤에서 묻고 None,
+/// 문제가 확인되면 Some(까닭). 인터넷이 없으면 아무 말도 하지 않는다 (다음에 켤 때 다시 확인)
+pub fn embed_problem(id: &str) -> Option<String> {
+    if !valid_id(id) {
+        return None;
+    }
+    let mut m = CHECKED.lock();
+    match m.get(id) {
+        Some(v) => v.map(why),
+        None => {
+            m.insert(id.to_string(), None);
+            let id = id.to_string();
+            std::thread::spawn(move || {
+                let url = format!("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D{id}");
+                let agent = ureq::Agent::new_with_config(ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(8))).build());
+                if let Err(ureq::Error::StatusCode(c @ (400 | 401 | 403 | 404))) = agent.get(&url).call() {
+                    CHECKED.lock().insert(id, Some(c as i64));
+                }
+            });
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reasons_and_new_item() {
+        assert_eq!(why(101), why(150));
+        assert_ne!(why(101), why(100));
+        assert_eq!(new_extra(" https://youtu.be/dQw4w9WgXcQ ")["toObs"], false);
+        assert!(embed_problem("short").is_none());
+    }
+
     #[test]
     fn urls() {
         let id = "dQw4w9WgXcQ";

@@ -627,6 +627,7 @@ fn paste(app: &mut App, ui: &egui::Ui, acts: &mut Vec<Act>) {
                         Some("bible") => "bible",
                         Some("song") => "song",
                         Some("title") => "title",
+                        Some("video") => "video",
                         _ => "text",
                     };
                     acts.push(Act::AddItem(ty, Some(x["extra"].clone())));

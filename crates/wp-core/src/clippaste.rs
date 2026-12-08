@@ -47,6 +47,10 @@ pub fn plan_text(raw: &str, as_: &str, is_ref: &dyn Fn(&str) -> bool) -> Option<
     }
     let lines: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     let first = lines[0];
+    // 유튜브 주소 한 줄 → 영상 순서
+    if as_.is_empty() && lines.len() == 1 && !first.contains(char::is_whitespace) && crate::youtube::is_youtube(first) {
+        return Some(("video".into(), vec![json!({ "type": "video", "extra": crate::youtube::new_extra(first) })]));
+    }
     let ref_lines = lines.len() <= 8 && lines.iter().all(|l| l.chars().count() <= 60 && l.chars().any(|c| c.is_ascii_digit()) && is_ref(l));
     let kind = if ["bible", "song", "text", "title"].contains(&as_) { as_.to_string() } else if ref_lines { "bible".into() } else if looks_like_lyrics(&lines) { "song".into() } else { "text".into() };
     match kind.as_str() {
@@ -388,6 +392,8 @@ mod tests {
         assert_eq!(k, "text");
         assert_eq!(it[0]["extra"]["title"], "이번 주 광고");
         assert!(plan_text("  \n ", "", &is_ref).is_none());
+        let (k, it) = plan_text("https://youtu.be/dQw4w9WgXcQ?t=5\n", "", &is_ref).unwrap();
+        assert_eq!((k.as_str(), it[0]["extra"]["file"].as_str(), it[0]["extra"]["toObs"].as_bool()), ("video", Some("https://youtu.be/dQw4w9WgXcQ?t=5"), Some(false)));
     }
     #[test]
     fn package() {

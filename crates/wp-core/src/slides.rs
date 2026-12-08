@@ -457,6 +457,12 @@ pub fn build_item(it: &Value, passage: Option<&Value>, opts: &SplitOpts) -> Vec<
     };
     // 유튜브 주소면 출력 화면이 임베드로 그린다 (youtube.rs)
     if ty == "video" {
+        // 'OBS 화면에도' 를 끈 영상: 방송 출력에는 내보내지 않는다 (core.rs output_payload)
+        if it["toObs"] == false {
+            if let Some(x) = slides.first_mut() {
+                x["toObs"] = json!(false);
+            }
+        }
         if let (Some(x), Some((id, start))) = (slides.first_mut(), crate::youtube::parse(s(it, "file"))) {
             x["youtube"] = json!({ "id": id, "start": start });
             x["label"] = json!("유튜브");

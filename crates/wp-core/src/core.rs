@@ -368,13 +368,15 @@ impl Core {
         let hold = self.obs_hold && builtin;
         let scene_id = self.scene_id_for_deck(output, self.pres.live.as_ref().map(|l| &l.deck));
         let scene = self.scene_for(output);
+        // 'OBS 화면에도' 를 끈 영상은 방송(OBS) 종류 출력에 싣지 않는다
+        let off_air = kind == "overlay" && live["slide"]["toObs"] == false;
         json!({
             "output": output,
             "version": live["version"],
             "hasLive": live["hasLive"],
-            "visible": live["visible"].as_bool().unwrap_or(false) && !hold,
+            "visible": live["visible"].as_bool().unwrap_or(false) && !hold && !off_air,
             "held": hold,
-            "slide": live["slide"],
+            "slide": if off_air { Value::Null } else { live["slide"].clone() },
             "versionName": live["passage"]["versionName"].as_str().unwrap_or(""),
             "template": self.stage_template_for_deck(output, self.pres.live.as_ref().map(|l| &l.deck)), // [트랙 C] 'OBS 전체' 면 예배당 템플릿
             "obsFull": kind == "overlay" && self.obs_full, // [트랙 C]
@@ -1309,6 +1311,36 @@ mod template_deck_tests {
         assert_eq!(c.template_for_deck("main", None), Value::Null);
         std::fs::remove_dir_all(&c.data_dir).ok();
     }
+    /// 'OBS 화면에도' 를 끈 영상은 방송 출력에 싣지 않고, 칸이 없는 예전 순서는 그대로 나간다. 못 트는 영상 알림은 한 번
+    #[test]
+    fn youtube_off_air_and_error_notice() {
+        let dir = std::env::temp_dir().join(format!("wp-yt-air-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut c = Core::open(dir.clone(), dir.clone(), None).unwrap();
+        let mut it = new_item("video", "영상");
+        it["file"] = json!("https://youtu.be/dQw4w9WgXcQ");
+        it["toObs"] = json!(false);
+        c.add_item(it.clone(), None);
+        let first = c.cue.as_ref().unwrap().items.len() - 1; // 새 큐시트에는 예시 순서가 있을 수 있다
+        it.as_object_mut().unwrap().remove("toObs");
+        c.add_item(it, None);
+        c.preview_item(first);
+        c.send_preview();
+        assert_eq!(c.output_payload("main")["slide"]["youtube"]["id"], "dQw4w9WgXcQ");
+        assert_eq!(c.output_payload("overlay")["slide"], Value::Null);
+        assert_eq!(c.output_payload("overlay")["visible"], false);
+        let key = c.video_payload()["key"].as_str().unwrap().to_string();
+        c.video_error("다른 키", 150);
+        assert!(c.b.video_failed.is_empty());
+        c.video_error(&key, 150);
+        assert_eq!(c.b.video_failed, key);
+        c.preview_item(first + 1);
+        c.send_preview();
+        assert_eq!(c.output_payload("overlay")["slide"]["youtube"]["id"], "dQw4w9WgXcQ");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn live_lyrics_and_obs_full_keep_output_contract() {
         let mut c = core();
