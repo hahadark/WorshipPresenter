@@ -37,7 +37,7 @@
 5. 마이그레이션 0009: `npx wrangler d1 migrations apply worshippresenter-web --remote -c wrangler.preview.jsonc` (칸만 더하므로 옛 코드도 그대로 돈다).
 6. 잇기(계획 → 쓰기):
    `WP_D1_DATABASE_ID=<id> node scripts/link-account.mjs --account <번호> --username tgkim --member <id> …` 뒤에 `--apply`.
-7. 배포: `bash tools/web/build.sh` → `cd cloud; node scripts/deploy.mjs` (설정 파일 이름이 `wrangler.preview.jsonc` 지만 **운영** Worker 를 올린다).
+7. 배포: `bash tools/web/build.sh` → `cd cloud; node scripts/deploy.mjs` (설정 파일 이름이 `wrangler.preview.jsonc` 지만 **운영** Worker 를 올린다). `WP_D1_DATABASE_ID` 와 **지금 쓰는** `WP_AUTH_SECRET`(또는 `.secrets/auth.remote.json`)이 필요하다 — 새 값을 만들면 기기 열쇠 · PC 열쇠가 모두 끊긴다.
 8. 확인: 로그인 → 교회 셋 · 자료 · 설치판 PC 연결 → 로그아웃.
 
 ## 되돌리기

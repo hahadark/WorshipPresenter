@@ -53,3 +53,6 @@ main.help .cap { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
 main.help ol, main.help ul { padding-left: 22px; }
 main.help li { margin: 5px 0; }
 main.help nav a { margin-right: 10px; white-space: nowrap; }
+
+/* display 를 정한 요소도 hidden 이면 감춘다 */
+[hidden] { display: none !important; }

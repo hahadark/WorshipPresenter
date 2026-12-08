@@ -162,3 +162,25 @@ test('스위치를 안 켜면(legacy) 예전 그대로: ACCOUNT 없이, 로그�
   assert.doesNotMatch(l.headers.get('content-security-policy'), /cloudflareinsights|ingonglab/);
   assert.equal(l.headers.get('referrer-policy'), 'no-referrer');
 });
+
+test('브라우저 스크립트에 문법 오류가 없다 (주인 화면이 통째로 죽던 것)', () => {
+  const dir = new URL('../client/', import.meta.url);
+  for (const f of readdirSync(dir).filter(f => f.endsWith('.js'))) assert.doesNotThrow(() => new Function(readFileSync(new URL(f, dir), 'utf8')), f);
+});
+
+test('설치판 로그인: 계정으로 들어온 브라우저가 승인 → PC 열쇠를 받고, 그 계정의 교회가 보인다', async () => {
+  const env = makeEnv();
+  const verifier = 'v'.repeat(64);
+  const challenge = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString('base64url');
+  const post = (path, body, headers = {}) => worker.fetch(new Request(ORIGIN + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }), env);
+  const start = await (await post('/auth/desktop/start', { challenge, port: 40000, name: '시험 PC', app: 't', os: 'w' })).json();
+  const guest = await get(env, `/auth/desktop/approve?r=${start.id}`);
+  assert.equal(guest.headers.get('location'), toLogin(`/auth/desktop/approve?r=${start.id}`));
+  const info = await (await get(env, `/auth/desktop/info?r=${start.id}`, SIGNED)).json();
+  assert.equal(info.account.who, 'dev');
+  const ok = await (await post('/auth/desktop/approve', { r: start.id, name: '시험 PC', csrf: info.csrf }, { cookie: SIGNED, origin: ORIGIN, 'x-worshipcue': '1' })).json();
+  const x = new URL(ok.redirect).searchParams.get('x');
+  const token = await (await post('/auth/desktop/token', { id: start.id, verifier, x })).json();
+  assert.match(token.key || '', /^wpd1_/, JSON.stringify(token));
+  assert.equal(token.churches.length, 1);
+});

@@ -83,7 +83,6 @@
     }
   });
   // 통합 계정 모드: 구글 · 비밀번호 사람 로그인이 꺼져 있으므로 그 사람 · 초대 · 기기 구획은 감춘다
-  const cfg = (() => { try { return JSON.parse($('wp-cfg').textContent) || {}; } catch (e) { return {}; } })();
   if ((cfg.churches || []).length > 1) {
     $('switch').hidden = false;
     $('switch').append('교회 바꾸기: ');
