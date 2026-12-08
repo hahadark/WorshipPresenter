@@ -9,7 +9,10 @@ mod outputs_ui; // 출력 목록 · 추가 출력 창 (로드맵 3단계)
 mod camtest_ui; // 카메라 동시 열기 시험 (로드맵 3단계)
 mod imgcache; // 그림 메모리: 줄여 읽기 · 상한(LRU)
 mod panel_ui;
+mod design_ui; // 자막 디자인 고르기
+mod reflow_ui; // 긴 절 끊기 · 단어 바꾸기
 mod names_ui;
+mod pptimport_ui; // PPT 찬양 가져오기
 mod readings_ui; // 교독문 창 · 성찬 예식 넣기
 mod set_ui; // 비상용 예배 세트
 mod sheets_ui; // 악보 붙이기 (찬양팀 패드)

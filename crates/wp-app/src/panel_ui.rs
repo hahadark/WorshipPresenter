@@ -148,8 +148,11 @@ impl App {
                     });
                 };
                 row(ui, "템플릿", &mut |ui| {
-                    let w = (ui.available_width() - 3.0 * 34.0 - 16.0).max(60.0);
+                    let w = (ui.available_width() - 3.0 * 34.0 - 62.0).max(60.0);
                     crate::quick_ui::select(ui, "quick-template", &mut selected, &tpl_opts, w, "이 출력에 쓸 템플릿");
+                    if ui.add(crate::widgets::Btn::new(tr("디자인")).size(crate::widgets::Size::Sm).tooltip(tr("자막 디자인 고르기: 그림으로 보고 고릅니다"))).clicked() {
+                        crate::design_ui::open_at(Some(&slot));
+                    }
                     if ui.add(crate::widgets::Btn::icon_only("copy").enabled(!old_id.is_empty()).tooltip(tr("복제: 지금 템플릿을 복사해 이 출력에 겁니다. 원래 템플릿은 그대로 남습니다"))).clicked() {
                         dup = true;
                     }
@@ -165,6 +168,7 @@ impl App {
                     let w = (ui.available_width() - 16.0).max(60.0);
                     crate::quick_ui::select(ui, "quick-split", &mut split, &split_opts, w, "슬라이드 나누기");
                 });
+                self.reflow_rows(ui);
                 let nav_opts = vec![("range".to_string(), tr("범위 안")), ("continuous".to_string(), tr("다음 절로 계속"))];
                 row(ui, "이동", &mut |ui| {
                     let w = (ui.available_width() - 16.0).max(60.0);
@@ -185,6 +189,9 @@ impl App {
                 crate::widgets::segmented_with(ui, &mut slot, &items, crate::widgets::SegStyle { font: 13.0, pad: egui::vec2(9.0, 4.0), fill: false, radius: 6 });
                 let tpl_opts: Vec<(String, String)> = list.iter().map(|t| (t["id"].as_str().unwrap_or("").to_string(), wp_core::i18n::tr_name(t["name"].as_str().unwrap_or("")))).collect();
                 crate::quick_ui::select(ui, "quick-template", &mut selected, &tpl_opts, 170.0, "이 출력에 쓸 템플릿");
+                if ui.add(crate::widgets::Btn::new(tr("디자인")).tooltip(tr("자막 디자인 고르기: 그림으로 보고 고릅니다"))).clicked() {
+                    crate::design_ui::open_at(Some(&slot));
+                }
                 if ui.add(crate::widgets::Btn::new(tr("복제")).icon("copy").enabled(!old_id.is_empty()).tooltip(tr("지금 템플릿을 복사해 이 출력에 겁니다. 원래 템플릿은 그대로 남습니다"))).clicked() {
                     dup = true;
                 }
@@ -206,6 +213,7 @@ impl App {
                 }
             });
         });
+        egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 4 }).show(ui, |ui| self.reflow_rows(ui));
         }
         crate::quick_ui::rule(ui);
         ui.data_mut(|d| d.insert_temp(collapsed_id, collapsed));
@@ -267,7 +275,7 @@ impl App {
 
 
     /// 재송출하지 않고 덱만 재계산한다. 열린 큐가 LIVE의 큐와 다르면 순서 번호를 재사용하지 않는다.
-    fn panel_rebuild(&mut self) {
+    pub(crate) fn panel_rebuild(&mut self) {
         let mut c = self.core.lock();
         let rebuild = |c: &mut wp_core::core::Core, deck: &wp_core::presentation::Deck| {
             let meta = &deck.passage;
@@ -286,7 +294,7 @@ impl App {
                     .and_then(|q| q.items.get(meta["cueIndex"].as_u64()? as usize));
                 wp_core::presentation::Deck {
                     passage: meta.clone(),
-                    slides: wp_core::slides::build_bible(&p, &c.split_opts(item)),
+                    slides: wp_core::reflow::bible_slides(c.settings.get(), &p, &c.split_opts(item)),
                     index: deck.index,
                 }
             } else if matches!(meta["itemType"].as_str(), Some("song" | "text" | "hymn" | "title")) {
@@ -309,7 +317,15 @@ impl App {
                 if let Some(part) = slide["parts"].as_array().and_then(|p| p.first()) {
                     if let (Some(ch), Some(v)) = (part["chapter"].as_i64(), part["verse"].as_i64())
                     {
-                        next.index = wp_core::slides::index_of_verse(&next.slides, ch, v);
+                        // 그 절의 첫 장에서, 보던 글이 있는 장까지
+                        let first = wp_core::slides::index_of_verse(&next.slides, ch, v);
+                        let old = wp_core::reflow::positions(&deck.slides);
+                        let new = wp_core::reflow::positions(&next.slides);
+                        let within = old.get(deck.index).map(|x| x.fract()).unwrap_or(0.0);
+                        next.index = match new.get(first) {
+                            Some(base) if within > 0.0 => wp_core::reflow::page_at(&new, base.floor() + within).max(first),
+                            _ => first,
+                        };
                     }
                 }
             }

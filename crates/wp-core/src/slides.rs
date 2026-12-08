@@ -37,18 +37,15 @@ pub fn ref_label(book: &str, parts: &[Value]) -> String {
 
 static PUNCT_END: Lazy<Regex> = Lazy::new(|| Regex::new(r#"[.,;:?!」』”’)]$"#).unwrap());
 
-/// 성경 본문 → 슬라이드 (화면 공간에 맞춰 절을 묶고, 넘치면 한 절을 나눈다)
-pub fn build_bible(passage: &Value, opts: &SplitOpts) -> Vec<Value> {
-    let book = passage["book"]["name"].as_str().unwrap_or("").to_string();
-    let title = passage["title"].as_str().unwrap_or("").to_string();
-    let ver = passage["versionName"].as_str().unwrap_or("").to_string();
+/// 본문의 절들 (소제목을 붙인 것)
+pub fn bible_parts(passage: &Value) -> Vec<Value> {
     let mut heads: HashMap<i64, String> = HashMap::new();
     for h in passage["headings"].as_array().into_iter().flatten() {
         let k = h["chapter"].as_i64().unwrap_or(0) * 1000 + h["verse"].as_i64().unwrap_or(0);
         let t = h["text"].as_str().unwrap_or("");
         heads.entry(k).and_modify(|s| { s.push_str(" · "); s.push_str(t) }).or_insert_with(|| t.to_string());
     }
-    let parts: Vec<Value> = passage["verses"]
+    passage["verses"]
         .as_array()
         .into_iter()
         .flatten()
@@ -58,7 +55,15 @@ pub fn build_bible(passage: &Value, opts: &SplitOpts) -> Vec<Value> {
             if let Some(t2) = v["text2"].as_str() { p["text2"] = json!(t2); }
             p
         })
-        .collect();
+        .collect()
+}
+
+/// 성경 본문 → 슬라이드 (화면 공간에 맞춰 절을 묶고, 넘치면 한 절을 나눈다)
+pub fn build_bible(passage: &Value, opts: &SplitOpts) -> Vec<Value> {
+    let book = passage["book"]["name"].as_str().unwrap_or("").to_string();
+    let title = passage["title"].as_str().unwrap_or("").to_string();
+    let ver = passage["versionName"].as_str().unwrap_or("").to_string();
+    let parts = bible_parts(passage);
     let mk = |ps: &[Value]| json!({ "kind": "bible", "ref": ref_label(&book, ps), "parts": ps, "title": title });
     let fits = |ps: &[Value], pref: bool| {
         let s = mk(ps);

@@ -5,7 +5,6 @@
 use crate::core::{Core, Ev, Shared};
 use crate::parser::Range;
 use crate::presentation::{Deck, Move};
-use crate::slides;
 use crate::util::now_ms;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -168,7 +167,7 @@ fn verse_slides(c: &mut Core, version: &str, book: i64, ch: i64, v: i64) -> Opti
     }
     let pass = with_parallel(c, r["passage"].clone());
     let opts = c.split_opts(None);
-    let sl = slides::build_bible(&pass, &opts);
+    let sl = crate::reflow::bible_slides(c.settings.get(), &pass, &opts);
     Some((pass, sl))
 }
 

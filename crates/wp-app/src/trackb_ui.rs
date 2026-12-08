@@ -165,6 +165,10 @@ impl App {
         self.readings_window(ctx); // 교독문
         self.set_window(ctx); // 비상용 예배 세트
         self.apply_sheets(); // 악보 붙이기 (PDF 변환이 끝난 것)
+        self.design_window(ctx); // 자막 디자인 고르기
+        self.word_replace_window(ctx); // 단어 바꾸기
+        crate::pptimport_ui::drain();
+        self.pptimport_window(ctx); // PPT 찬양 가져오기
         self.trouble_window(ctx); // 증상별 문제 해결
         self.music_tick(ctx);
         self.system_windows(ctx);
@@ -208,7 +212,7 @@ impl App {
             let bar = egui::Frame::new().fill(p.panel2).inner_margin(egui::Margin::symmetric(8, 7)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    let bw = 98.0 + 110.0 + 112.0 + 18.0;
+                    let bw = 98.0 + 110.0 + 112.0 + 78.0 + 24.0;
                     let w = (ui.available_width() - bw).max(140.0);
                     ui.add_sized([w, 30.0], egui::TextEdit::singleline(&mut self.tb.song_q).hint_text(tr("찬양 제목·가사로 찾기")).vertical_align(egui::Align::Center).margin(egui::Margin::symmetric(9, 4)));
                     if ui.add(Btn::new(tr("새 찬양")).icon("plus").height(30.0).tooltip(tr("새 찬양 가사 입력"))).clicked() {
@@ -216,6 +220,9 @@ impl App {
                     }
                     if ui.add(Btn::new(tr("가사 찾기")).icon("globe").height(30.0).tooltip(tr("벅스 · 지니 · 멜론에서 가사를 찾아 찬양 슬라이드로 (한 곡씩, Ctrl+L)"))).clicked() {
                         crate::lyrics_ui::open();
+                    }
+                    if ui.add(Btn::new(tr("PPT에서")).height(30.0).tooltip(tr("PPT 찬양을 글 찬양으로 한꺼번에 가져오기"))).clicked() {
+                        crate::pptimport_ui::open();
                     }
                     let imp = ui.add(Btn::new(tr("가져오기")).icon("download").caret().height(30.0).tooltip(tr("파일 · 폴더 통째로 · 여러 곡 붙여넣기")));
                     egui::Popup::menu(&imp).show(|ui| {
@@ -751,8 +758,9 @@ impl App {
             return false;
         }
         let opts = c.split_opts(None);
-        let slides = wp_core::slides::build_text("", false, &wp_core::slides::text_chunks(&text, 1), &opts);
+        let mut slides = wp_core::slides::build_text("", false, &wp_core::slides::text_chunks(&text, 1), &opts);
         if slides.is_empty() { return false; }
+        wp_core::reflow::text_slides(c.settings.get(), "text", &mut slides); // 단어 바꾸기
         let n = slides.len();
         let d = Deck { passage: json!({ "title": "즉석 자막", "itemTitle": "즉석 자막", "versionName": "", "cueIndex": -1, "cueId": "", "itemType": "text" }), slides, index: 0 };
         // [내리기] 로 돌아갈 곳: 즉석 자막을 연달아 보내면 처음 것 앞의 화면을 그대로 둔다

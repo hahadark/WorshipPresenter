@@ -6,9 +6,12 @@ pub mod errtext; // 사용자에게 보이는 오류 글 다듬기 (무슨 일 +
 pub mod lockcheck; // 코어 잠금 재진입(멈춤) 감지
 pub mod firstrun; // [갈래 D] 첫 실행 자료 이전 · 시작 안내 창 · 두 번 실행
 pub mod db;
+pub mod designs; // 자막 디자인 고르기
 pub mod hymnal; // [트랙 A]
 pub mod hymns; // [트랙 A]
-pub mod pps; // [트랙 A]
+pub mod pps;
+pub mod pptimport; // PPT 찬양 일괄 변환
+pub mod reflow; // 긴 절 끊기 · 단어 바꾸기
 pub mod pptx; // [트랙 A]
 pub mod pptsplit; // [트랙 A]
 pub mod splitedit; // [갈래 C] PPT 나누기 창: 손으로 고치기 (cue.js openSplit)

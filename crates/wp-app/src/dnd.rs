@@ -162,6 +162,11 @@ fn overlay(ctx: &egui::Context, pos: Option<Pos2>) {
 /// 놓은(붙여 넣은) 파일·폴더를 놓은 자리에 맞게 넣는다 (dropfiles.js addPaths).
 /// pos = 놓은 자리 (붙여 넣기는 None) · editor = 붙여 넣기인데 슬라이드 편집기가 열려 있었다
 pub fn handle(app: &mut App, paths: Vec<PathBuf>, pos: Option<Pos2>, editor: bool) {
+    // PPT 찬양 가져오기 창이 열려 있으면 폴더 · PPT 는 그 창이 받는다
+    if !editor && crate::pptimport_ui::is_open() && paths.iter().all(|p| p.is_dir() || p.extension().is_some_and(|e| ["pptx", "ppsx", "pps"].contains(&e.to_string_lossy().to_lowercase().as_str()))) {
+        crate::pptimport_ui::load(paths);
+        return;
+    }
     let zs = zones_at(pos);
     let list = df::describe(&paths);
     if list.is_empty() {

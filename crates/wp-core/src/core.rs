@@ -376,7 +376,7 @@ impl Core {
             "hasLive": live["hasLive"],
             "visible": live["visible"].as_bool().unwrap_or(false) && !hold && !off_air,
             "held": hold,
-            "slide": if off_air { Value::Null } else { live["slide"].clone() },
+            "slide": if off_air { Value::Null } else { crate::reflow::for_screen(&live["slide"], kind == "overlay" && !self.obs_full).clone() },
             "versionName": live["passage"]["versionName"].as_str().unwrap_or(""),
             "template": self.stage_template_for_deck(output, self.pres.live.as_ref().map(|l| &l.deck)), // [트랙 C] 'OBS 전체' 면 예배당 템플릿
             "obsFull": kind == "overlay" && self.obs_full, // [트랙 C]
@@ -453,7 +453,7 @@ impl Core {
     pub fn preview_passage(&mut self, passage: &Value, query: &str, start: Option<(i64, i64)>) {
         let opts = self.split_opts(None);
         let passage = &crate::flow::with_parallel(self, passage.clone()); // [트랙 C] 병행 번역
-        let slides = slides::build_bible(passage, &opts);
+        let slides = crate::reflow::bible_slides(self.settings.get(), passage, &opts);
         let idx = start.map(|(c, v)| slides::index_of_verse(&slides, c, v)).unwrap_or(0);
         let p = self.passage_meta(passage, query, None);
         self.pres.set_preview(p, slides, idx);
@@ -469,7 +469,7 @@ impl Core {
         }
         let passage = crate::flow::with_parallel(self, r["passage"].clone());
         let opts = self.split_opts(None);
-        let slides = slides::build_bible(&passage, &opts);
+        let slides = crate::reflow::bible_slides(self.settings.get(), &passage, &opts);
         let p = self.passage_meta(&passage, reference, None);
         self.pres.set_preview(p, slides, 0);
         self.pick.want = None;
@@ -550,7 +550,8 @@ impl Core {
             (None, None)
         };
         // 바구니에서 한 장만 담은 순서는 그 장 그대로 (내용을 고치면 고친 대로 — basket::frozen_slide)
-        let mut slides = if let Some(s) = crate::basket::frozen_slide(&it) { vec![s] } else if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
+        let mut slides = if let Some(s) = crate::basket::frozen_slide(&it) { vec![s] } else if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else if ty == "bible" { crate::slideedit::decorate(&it, passage.as_ref().map(|p| crate::reflow::bible_slides(self.settings.get(), p, &opts)).unwrap_or_default(), false) } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
+        if ty != "bible" { crate::reflow::text_slides(self.settings.get(), ty, &mut slides); } // 단어 바꾸기
         crate::cuelink::apply_marks(&it, &mut slides); // 외부 큐 연동: 슬라이드 부분 표시 (V1 · C …)
         if slides.is_empty() && ty != "audio" { return Err(crate::i18n::tr("이 순서에 보일 슬라이드가 없습니다 (PPT 파일을 고르세요).").into()); } // [트랙 A]
         let mut meta = p.unwrap_or_else(|| {

@@ -27,6 +27,12 @@
         "key": ""
       },
       {
+        "id": "b:pptimport",
+        "label": "PPT 찬양 가져오기…",
+        "desc": "글로 바꿔 라이브러리에",
+        "key": ""
+      },
+      {
         "id": "d:reimport",
         "label": "1.x 자료 다시 가져오기…",
         "desc": "",
@@ -108,6 +114,12 @@
         "label": "슬라이드 편집",
         "desc": "고른 순서",
         "key": "Ctrl+E"
+      },
+      {
+        "id": "b:wordreplace",
+        "label": "단어 바꾸기…",
+        "desc": "띄울 때만 바꿈",
+        "key": ""
       }
     ]
   },
@@ -264,6 +276,12 @@
         "id": "-",
         "label": "-",
         "desc": "",
+        "key": ""
+      },
+      {
+        "id": "b:designs",
+        "label": "자막 디자인 고르기…",
+        "desc": "그림으로 보고 고름",
         "key": ""
       },
       {

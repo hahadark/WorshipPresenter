@@ -112,6 +112,8 @@ pub(crate) struct Snap {
     pub(crate) hide_bg: bool,
     /// OBS 자막에 그림·악보 슬라이드를 우상단에 작게 (output.obsPip, 'OBS 전체' 가 아닐 때)
     pub(crate) obs_pip: bool,
+    /// 'OBS 전체': 방송도 예배당 모양 · 장
+    pub(crate) obs_full: bool,
     /// 화면 구성 (로드맵 2단계): [LIVE 예배당, LIVE OBS, 미리보기 예배당, 미리보기 OBS] — 기본이면 id 'full'
     pub(crate) scenes: [Value; 4],
     /// 칸 자리 표시에 쓸 소스 이름 (camera:… · src-… → 이름)
@@ -256,6 +258,7 @@ impl App {
             logo: c.layers.logo,
             hide_bg: c.layers.hide_bg,
             obs_pip: !c.obs_full && s["output"]["obsPip"].as_bool().unwrap_or(false),
+            obs_full: c.obs_full,
             scenes: {
                 let pv = c.pres.preview.as_ref();
                 // 구성이 하나라도 있으면 (출력 · 순서 · 종류 지정은 있는 구성만 가리킨다) — 없으면 모두 기본 full
@@ -793,6 +796,11 @@ impl App {
                         scene: s.scene_marks.get(i).cloned().unwrap_or_default(),
                     };
                     let out = crate::cue_ui::row(ui, i, it, &st);
+                    // 긴 절을 나눈 성경 순서: 절별 장 수 (송출 중인 순서, 아니면 고른 순서)
+                    let shown = if st.air { s.live.as_ref().map(|l| (&l.deck, true)) } else if st.pv && live_idx.is_none() { s.preview.as_ref().map(|d| (d, false)) } else { None };
+                    if let Some((d, on_air)) = shown {
+                        self.verse_rows(ui, d, on_air, acts);
+                    }
                     if !pro { ui.add_space(2.0); } // .cue-item { margin-bottom: 2px }
                     let r = out.resp;
                     crate::widgets::mark(&format!("cue-row-{i}"), r.rect);
@@ -1350,6 +1358,8 @@ impl App {
                 None => &s.scenes[match (is_live, self.views.obs(is_live)) { (true, false) => 0, (true, true) => 1, (false, false) => 2, (false, true) => 3 }],
             };
             let obs_like = extra.map(|x| x.obs_like).unwrap_or(self.views.obs(is_live));
+            // 긴 절 끊기 · 단어 바꾸기: 방송 보기는 방송 장으로
+            let slide = slide.map(|x| wp_core::reflow::for_screen(x, obs_like && !s.obs_full));
             let names = |id: &str| s.source_names.iter().find(|(k, _)| k == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.to_string());
             paint::paint_scene(ui, &c, rect.shrink(2.0), scene, slide, tpl, &version, visible, logo, hide_bg, &names);
             // OBS 자막 + 그림 우상단 켬: 그림·악보 슬라이드를 예배당 모양 그대로 오른쪽 위에 작게 (output index.html .bc-pip)
@@ -1459,7 +1469,8 @@ impl App {
                         let item = crate::center_ui::deck_item(s, d);
                         for (k, sl) in d.slides.iter().enumerate() {
                             let label = chip_label(k, &slide_chip_text(sl));
-                            let r = if strip { slide_tile(ui, &c, sl, tpl, &version, &label, k == d.index, k < d.index, is_live) } else { thumb_chip(ui, &label, k == d.index, is_live) }.on_hover_text(slide_snippet(sl));
+                            let seen = wp_core::reflow::for_screen(sl, obs_like && !s.obs_full);
+                            let r = if strip { slide_tile(ui, &c, seen, tpl, &version, &label, k == d.index, k < d.index, is_live) } else { thumb_chip(ui, &label, k == d.index, is_live) }.on_hover_text(slide_snippet(sl));
                             if r.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand); }
                             widgets::mark(&format!("{fold_key}-chip-{k}"), r.rect);
                             // 마우스 올림 단추 (격자와 같은 규칙, 칩이 작아 칩 위에 띄운다)
@@ -1770,6 +1781,12 @@ fn next_hint(d: &Deck, continuous: bool) -> egui::text::LayoutJob {
 /// 슬라이드 칩 글 (bible: '3:16' = 장절에서 책 이름 뺀 것, 찬양: 이름표)
 fn slide_chip_text(s: &Value) -> String {
     if let Some(l) = s["label"].as_str().filter(|x| !x.is_empty()) { return l.to_string(); }
+    // 나뉜 절은 '38절 1/2'
+    if let Some(p) = s["parts"].as_array().filter(|a| a.len() == 1).and_then(|a| a.first()) {
+        if let (Some(i), Some(n), Some(v)) = (p["partIndex"].as_i64(), p["partCount"].as_i64().filter(|n| *n > 1), p["verse"].as_i64()) {
+            return wp_core::i18n::tr_args("{1}절 {2}/{3}", &[&v, &i, &n]);
+        }
+    }
     if let Some(r) = s["ref"].as_str().filter(|x| !x.is_empty()) {
         return match r.split_once(char::is_whitespace) { Some((_, rest)) => rest.to_string(), None => r.to_string() };
     }
@@ -2006,6 +2023,11 @@ impl App {
                 if let Some(id) = id { crate::sheets_ui::attach(ctx.clone(), &self.core, id, vec![f.into()]); }
             }
             if send { acts.push(Act::SendPreview); }
+            // 점검용 --menu-act <id>: 메뉴 항목을 연다 · --ppt-load <폴더> [--ppt-view N]: PPT 가져오기 창
+            let arg = |n: &str| std::env::args().position(|x| x == n).and_then(|i| std::env::args().nth(i + 1));
+            if let Some(id) = arg("--menu-act") { crate::track_c::open_menu_id(self, &id); }
+            if let Some(p) = arg("--ppt-load") { crate::pptimport_ui::load(vec![p.into()]); }
+            if let Some(n) = arg("--ppt-view").and_then(|x| x.parse().ok()) { crate::pptimport_ui::view_later(n); }
             // 점검용 --scene-stage N: 화면 구성 단추 줄의 N번째(1부터) 단추를 누른 것처럼 (Ctrl+N)
             if let Some(n) = std::env::args().position(|x| x == "--scene-stage").and_then(|i| std::env::args().nth(i + 1)).and_then(|x| x.parse::<usize>().ok()) {
                 let r = self.core.lock().scene_bar_press(n.saturating_sub(1));
