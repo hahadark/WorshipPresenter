@@ -318,7 +318,11 @@ impl App {
             } else {
                 win::status(ui, win::Tone::Ok, &tr("모두 괜찮습니다"));
             }
-            crate::firewall_ui::row(ui); // 휴대폰 리모컨 · 내부망 출력 · 휴대폰 카메라가 들어오는 길
+            // 시작 전 점검에서는 휴대폰 · 다른 PC 연결을 켜 둔 때만 방화벽 줄을 보인다
+            let s = self.core.lock().settings.get().clone();
+            if !startup || s["remote"]["enabled"] == true || s["lanOutput"]["enabled"] == true {
+                crate::firewall_ui::row(ui); // 휴대폰 리모컨 · 내부망 출력 · 휴대폰 카메라가 들어오는 길
+            }
             win::section(ui, &tr(if startup { "확인할 것" } else { "점검 결과" }));
             let shown: Vec<Value> = if startup { wp_core::diagnose::problems(&r) } else { r["items"].as_array().cloned().unwrap_or_default() };
             if startup && shown.is_empty() {
