@@ -59,6 +59,11 @@ pub fn export_to(data_dir: &Path, out: &Path) -> Result<Value> {
                 z.start_file("settings.json", opt)?;
                 z.write_all(&std::fs::read(&st)?)?;
             }
+            let readings = data_dir.join(crate::readings::FILE); // 가져온 교독문
+            if readings.exists() {
+                z.start_file(crate::readings::FILE, opt)?;
+                z.write_all(&std::fs::read(&readings)?)?;
+            }
             for (rel, p) in &media {
                 // 그림·영상은 이미 압축돼 있어 다시 줄이지 않는다
                 let packed = matches!(p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("png" | "jpg" | "jpeg" | "webp" | "gif" | "mp4" | "webm" | "mov" | "mp3" | "m4a" | "zip"));
@@ -152,6 +157,13 @@ pub fn import_from(data_dir: &Path, file: &Path) -> Result<Value> {
             std::io::copy(&mut e, &mut std::fs::File::create(&part)?)?;
             std::fs::rename(&part, &dst)?;
             added += 1;
+        }
+        // 교독문: 지금 PC 에 없을 때만 (media 와 같은 규칙)
+        let readings = data_dir.join(crate::readings::FILE);
+        if !readings.exists() {
+            if let Ok(mut s) = z.by_name(crate::readings::FILE) {
+                std::io::copy(&mut s, &mut std::fs::File::create(&readings)?)?;
+            }
         }
         // 설정 → DB 차례로 게시 (DB 파일이 예약 완료 표시, sync::restore_files 와 같음)
         if settings_tmp.exists() {

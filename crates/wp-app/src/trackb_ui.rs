@@ -162,6 +162,7 @@ impl App {
         self.pptsplit_window(ctx); // [갈래 C] PPT 나누기 창
         self.lyrics_window(ctx);
         self.names_window(ctx); // 이름 자막
+        self.readings_window(ctx); // 교독문
         self.music_tick(ctx);
         self.system_windows(ctx);
     }

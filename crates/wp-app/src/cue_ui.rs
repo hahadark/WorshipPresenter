@@ -866,6 +866,7 @@ pub fn add_grid(app: &mut App, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
                 ("slideshow", "images", "슬라이드쇼"),
                 ("camera", "camera", "카메라"),
                 ("blank", "square", "빈 화면"),
+                ("readings", "book-open", "교독문…"),
                 ("points", "presentation", "설교 포인트 슬라이드…"),
                 ("sermon", "file-text", "설교 원고 → 슬라이드…"),
                 ("preservice", "images", "예배 전 화면 자동 만들기…"),
@@ -956,6 +957,7 @@ fn add_footer_pro(app: &mut App, ui: &mut egui::Ui, direct: bool, acts: &mut Vec
             ("slideshow", "images", "슬라이드쇼"),
             ("camera", "camera", "카메라"),
             ("blank", "square", "빈 화면"),
+            ("readings", "book-open", "교독문…"),
         ] {
             let r = crate::menubar::item_row(ui, Some(ic), &tr(label), "", None);
             widgets::mark(&format!("add-{ty}"), r.rect);
@@ -1002,6 +1004,7 @@ pub(crate) fn add(app: &mut App, ctx: &egui::Context, ty: &str, acts: &mut Vec<A
             show_cue(ctx);
         }
         "weblyrics" => crate::lyrics_ui::open(),
+        "readings" => crate::readings_ui::open(),
         "points" => {
             crate::a_tools::handle_menu("a:points");
         }

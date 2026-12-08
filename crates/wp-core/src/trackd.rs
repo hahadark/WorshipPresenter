@@ -78,6 +78,12 @@ impl Core {
         let check_ref = |r: &str| refs.get(r).cloned().flatten();
         let hymnal = |n: i64, book: &str| {
             if book.contains("교독문") {
+                // 사용자가 가져온 교독문이 먼저 (readings.rs)
+                let mine = crate::readings::load(&core.data_dir);
+                if let Some(r) = u32::try_from(n).ok().and_then(|k| mine.get(&k).map(|r| (k, r))) {
+                    let it = crate::readings::item(r.0, r.1);
+                    return Some(json!({ "kind": "reading", "title": it["title"], "body": it["body"] }));
+                }
                 // 새찬송가 교독문 n 번 → 베들레헴 장 번호
                 return crate::hymnal::search(core, &format!("교독문 {n}"), 5).into_iter().find_map(|h| h["number"].as_i64().and_then(|ch| crate::hymnal::get(core, "새찬송가", ch).ok())).filter(|b| b["kind"] == "reading");
             }
