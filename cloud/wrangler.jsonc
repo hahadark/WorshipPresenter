@@ -40,7 +40,7 @@
     "preview": {
       "workers_dev": false,
       "routes": [{ "pattern": "worship-preview.ingonglab.com", "custom_domain": true }],
-      "vars": { "AUTH_MODE": "account", "ACCOUNT_ORIGIN": "https://account-preview.ingonglab.com" },
+      "vars": { "AUTH_MODE": "account", "ACCOUNT_ORIGIN": "https://account-preview.ingonglab.com", "PUBLIC_HOST": "worship-preview.ingonglab.com" },
       "services": [{ "binding": "ACCOUNT", "service": "ingonglab-account-preview" }],
       "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "ChurchRoom" }, { "name": "CUES", "class_name": "CueRoom" }] },
       "d1_databases": [{ "binding": "DB", "database_name": "worshippresenter-web-preview", "database_id": "7410994a-aeb0-46a4-999f-1546f509db28", "migrations_dir": "migrations" }],

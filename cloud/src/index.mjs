@@ -1,7 +1,7 @@
 // 워십프리젠터 웹판 Worker — 로그인 · 길 나누기. 실시간과 설치판 중계는 교회마다 하나인 중계실(room.mjs)이 한다.
 // 정적 파일(/shared · /outputs/*.js · /cloud/* …)은 Cloudflare 가 Worker 를 거치지 않고 바로 보낸다 (공개된 GPL 코드, 요청 수에 안 들어감).
 // 여기로 오는 것은 페이지(HTML) · 실시간 · API · 설치판 파일뿐이고, 모두 로그인을 본다.
-import { accountChurches, accountHeaders, accountMode, AccountDenied, AccountUnavailable, hasAccountCookie, leaveCfg, loginUrl } from './identity/account.mjs';
+import { accountChurches, accountHeaders, accountMode, AccountDenied, AccountUnavailable, hasAccountCookie, leaveCfg, loginUrl, publicRedirect } from './identity/account.mjs';
 import * as auth from './auth.mjs';
 import * as guard from './guard.mjs';
 import { PROTOCOL, SESSION_TTL, can, fail, homeOf, json, route, validChurch } from './protocol.mjs';
@@ -57,10 +57,14 @@ function withCookies(response, list) {
 export default {
   async fetch(request, env) {
     try {
-      return accountHeaders(await handle(request, env), env);
+      return publicRedirect(request, env) || accountHeaders(await handle(request, env), env);
     } catch (e) {
       if (e instanceof AccountUnavailable) return fail(503, '로그인 확인 서비스가 응답하지 않습니다. 잠시 뒤에 다시 해 보세요.', { code: 'account_unavailable' });
-      if (e instanceof AccountDenied) return fail(403, e.message, { code: 'account_denied' });
+      if (e instanceof AccountDenied) {
+        // 막힌 사람: 로그인으로 보내면 맴돈다 → 화면이면 까닭과 로그아웃 단추 (안내서 2절)
+        if (request.method !== 'GET' || !/text\/html/.test(request.headers.get('accept') || '')) return fail(403, e.message, { code: 'account_denied' });
+        return accountHeaders(page('denied', { v: PROTOCOL, reason: e.message, ...leaveCfg(env, { account: true }, new URL(request.url).origin + '/help') }, 403), env);
+      }
       console.error('요청 처리 실패', e?.stack || e);
       return fail(500, '클라우드가 요청을 처리하지 못했습니다.');
     }

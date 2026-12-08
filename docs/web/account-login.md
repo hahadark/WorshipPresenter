@@ -24,15 +24,19 @@
 
 ## 설치판
 
+설치판의 기본 웹판 주소는 `…workers.dev` 다. 계정 모드에서는 `PUBLIC_HOST` 가 있으면 브라우저가 여는 승인 · 끝 화면(과 로그인이 필요한 화면)만 `worship.ingonglab.com` 으로 302 하고, 설치판의 API · 실시간 연결은 그대로다. **`PUBLIC_HOST` 를 빼고 켜면 설치판 웹 로그인이 로그인 화면에서 맴돈다.**
+
 설치판은 브라우저로 `/auth/desktop/approve` 를 열고 PC 열쇠를 받는다. 흐름 · 열쇠 형식은 그대로라 설치판은 고치지 않는다.
 이미 연결한 PC 는 구성원 줄의 `subject` 에 묶여 있고, 계정을 이어도 `subject` 는 바꾸지 않으므로 그대로 된다.
 **옛 줄을 잇기 전에** 통합 계정으로 PC 를 연결하면 새 빈 교회에 연결되므로, 잇기를 먼저 한다.
 
 ## 운영 반영 (사관님 확인 뒤)
 
+옛 줄 잇기(6)를 끝낸 뒤에 계정 모드를 배포(7)한다. 그 전에 운영 계정 서비스에 `Origin: null` 로그아웃 수정(안내서 7ef375d)이 올라가 있어야 한다.
+
 1. 백업: `npx wrangler d1 export worshippresenter-web --remote --output backup-worship.sql -c <D1 id 를 적은 설정>`
 2. 운영 계정 서비스 `ingonglab-account` 가 있는지 확인.
-3. `wrangler.jsonc` 맨 위에 `"vars": { "AUTH_MODE": "account", "ACCOUNT_ORIGIN": "https://account.ingonglab.com" }` · `"services": [{ "binding": "ACCOUNT", "service": "ingonglab-account" }]` 를 넣는다.
+3. `wrangler.jsonc` 맨 위에 `"vars": { "AUTH_MODE": "account", "ACCOUNT_ORIGIN": "https://account.ingonglab.com", "PUBLIC_HOST": "worship.ingonglab.com" }` · `"services": [{ "binding": "ACCOUNT", "service": "ingonglab-account" }]` 를 넣는다.
 4. 사관님이 계정을 만들고 `account_identities`(provider `legacy:worship`)를 건넨다.
 5. 마이그레이션 0009: `npx wrangler d1 migrations apply worshippresenter-web --remote -c wrangler.preview.jsonc` (칸만 더하므로 옛 코드도 그대로 돈다).
 6. 잇기(계획 → 쓰기):

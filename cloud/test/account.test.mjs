@@ -90,7 +90,7 @@ test('처음 온 계정: 교회 · 구성원 줄 하나만 만들고, 주인 화
   assert.match(csp, /form-action 'self' https:\/\/account-preview\.ingonglab\.com/);
   assert.match(csp, /script-src 'self' https:\/\/static\.cloudflareinsights\.com/);
   assert.match(csp, /connect-src 'self' https:\/\/cloudflareinsights\.com/);
-  assert.equal(r.headers.get('referrer-policy'), 'strict-origin');
+  assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
   assert.equal((await (await get(env, '/api/v1/me', SIGNED)).json()).role, 'owner');
   assert.equal(count(env, 'SELECT COUNT(*) n FROM members'), 1);
   assert.equal(count(env, 'SELECT COUNT(*) n FROM churches'), 1);
@@ -185,4 +185,31 @@ test('설치판 로그인: 계정으로 들어온 브라우저가 승인 → PC 
   const token = await (await post('/auth/desktop/token', { id: start.id, verifier, x })).json();
   assert.match(token.key || '', /^wpd1_/, JSON.stringify(token));
   assert.equal(token.churches.length, 1);
+});
+
+test('막힌 사람이 화면을 열면 로그인으로 보내지 않고 로그아웃 단추가 있는 403', async () => {
+  const env = makeEnv();
+  env.DB.raw.exec(`INSERT INTO churches (id, name, created_at) VALUES ('one', '하나', 1);
+    INSERT INTO members (church_id, subject, role, created_at, id, account_id, disabled_at) VALUES ('one', 'google:1', 'owner', 1, 'oldMember1', '${people.dev.id}', 5)`);
+  const r = await get(env, '/owner', SIGNED, { accept: 'text/html' });
+  assert.equal(r.status, 403);
+  assert.equal(r.headers.get('location'), null);
+  assert.match(await r.text(), /"reason":.*"logoutOrigin":"https:\/\/account-preview/);
+});
+
+test('workers.dev: 계정 모드에서 브라우저 화면만 ingonglab.com 으로, 설치판 API 는 그대로', async () => {
+  const env = makeEnv({ PUBLIC_HOST: 'worship.ingonglab.com' });
+  const dev = 'https://worshippresenter-web.hahadark-media.workers.dev';
+  const go = (path, init = {}) => worker.fetch(new Request(dev + path, { redirect: 'manual', ...init }), env);
+  for (const path of ['/owner', '/auth/desktop/approve?r=x', '/auth/desktop/done?r=x']) {
+    const r = await go(path);
+    assert.equal(r.status, 302, path);
+    assert.equal(r.headers.get('location'), 'https://worship.ingonglab.com' + path);
+  }
+  assert.equal((await go('/health')).status, 200);
+  assert.equal((await go('/api/v1/desktop/me', { headers: { authorization: 'Bearer x' } })).headers.get('location'), null);
+  assert.equal((await go('/auth/desktop/start', { method: 'POST', body: '{}' })).headers.get('location'), null);
+  assert.ok(!(await go('/outputs/main?key=a.b')).headers.get('location')?.startsWith('https://worship.ingonglab.com'));
+  const legacy = await worker.fetch(new Request(dev + '/login'), { ...env, AUTH_MODE: undefined });
+  assert.equal(legacy.status, 200);
 });

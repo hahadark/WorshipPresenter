@@ -17,6 +17,21 @@ export const accountOrigin = env => env.ACCOUNT_ORIGIN === 'https://account-prev
   ? env.ACCOUNT_ORIGIN : 'https://account.ingonglab.com';
 export const hasAccountCookie = request => COOKIE_RE.test(request.headers.get('cookie') ?? '');
 
+/**
+ * 로그인 쿠키는 *.ingonglab.com 에만 실린다 → 계정 모드에서 workers.dev 로 연 '화면' 은 PUBLIC_HOST 로 넘긴다 (안내서 2절).
+ * 설치판은 workers.dev 주소가 기본값이다(webacct.rs): API · POST · 실시간 · 열쇠를 실은 요청은 그대로 두고, 브라우저가 여는 승인 · 끝 화면만 넘어간다.
+ * 이미 기기 쿠키가 있는 화면(OBS · 리모컨)도 그대로. 되돌릴 때 브라우저에 남지 않게 302
+ */
+export function publicRedirect(request, env) {
+  const url = new URL(request.url);
+  if (!accountMode(env) || !env.PUBLIC_HOST || !url.hostname.endsWith('.workers.dev')) return null;
+  if (!['GET', 'HEAD'].includes(request.method) || request.headers.has('authorization') || request.headers.has('upgrade')) return null;
+  const desktop = ['/auth/desktop/approve', '/auth/desktop/done'].includes(url.pathname);
+  if (!desktop && (/^\/(api|r|e|rtc|health)(\/|$)/.test(url.pathname) || /\/api\//.test(url.pathname) || url.searchParams.has('key') || /(?:^|;\s*)wp_session=/.test(request.headers.get('cookie') ?? ''))) return null;
+  url.hostname = env.PUBLIC_HOST;
+  return Response.redirect(url.href, 302);
+}
+
 /** 로그인하러 보낼 주소. next 를 안 주면 지금 주소로 돌아온다 */
 export function loginUrl(request, env, next = null) {
   const url = new URL(request.url);
@@ -117,7 +132,5 @@ export function accountHeaders(res, env) {
   add('form-action', accountOrigin(env));
   const out = new Response(res.body, res);
   out.headers.set('content-security-policy', list.join('; '));
-  // no-referrer 이면 브라우저가 로그아웃 폼의 Origin 을 'null' 로 보내 계정 서비스가 거절한다
-  out.headers.set('referrer-policy', 'strict-origin');
   return out;
 }
