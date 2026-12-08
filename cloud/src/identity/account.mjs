@@ -37,7 +37,11 @@ export function loginUrl(request, env, next = null) {
   const url = new URL(request.url);
   let back = new URL(next ?? url.pathname + url.search, url.origin);
   if (back.origin !== url.origin) back = new URL('/', url.origin);
-  if (accountMode(env)) return accountOrigin(env) + '/login?return=' + encodeURIComponent(back.href);
+  if (accountMode(env)) {
+    // 계정 서비스는 *.ingonglab.com 으로만 돌려보낸다 (workers.dev 에 옛 쿠키가 남아 publicRedirect 를 지나온 브라우저)
+    if (env.PUBLIC_HOST && back.hostname.endsWith('.workers.dev')) back.hostname = env.PUBLIC_HOST;
+    return accountOrigin(env) + '/login?return=' + encodeURIComponent(back.href);
+  }
   return url.origin + '/login?next=' + encodeURIComponent(back.pathname + back.search);
 }
 

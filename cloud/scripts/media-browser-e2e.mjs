@@ -63,7 +63,7 @@ async function main() {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   process.env.WP_BASE = base;
-  const dev = spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--local', '--show-interactive-dev-session=false'], { cwd: cloud, stdio: 'ignore' });
+  const dev = spawn(process.execPath, [wrangler, 'dev', '--var', 'AUTH_MODE:legacy', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--local', '--show-interactive-dev-session=false'], { cwd: cloud, stdio: 'ignore' });
   let browser = null, bridge = null;
   try {
     for (let t0 = Date.now(); ; ) { try { if ((await fetch(base + '/health')).ok) break; } catch { /* 아직 */ } if (Date.now() - t0 > 90000) throw new Error('wrangler dev'); await sleep(300); }

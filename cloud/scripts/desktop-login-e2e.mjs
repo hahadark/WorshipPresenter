@@ -61,7 +61,7 @@ async function main() {
   const fake = await startFakeGoogle();
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const dev = spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--local', '--show-interactive-dev-session=false',
+  const dev = spawn(process.execPath, [wrangler, 'dev', '--var', 'AUTH_MODE:legacy', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--local', '--show-interactive-dev-session=false',
     '--var', `GOOGLE_FAKE:${fake.url}`, '--var', `GOOGLE_CLIENT_ID:${CLIENT_ID}`, '--var', `GOOGLE_CLIENT_SECRET:${CLIENT_SECRET}`], { cwd: cloud, stdio: 'ignore' });
   let app = null, browser = null;
   const data = join(out, 'data');

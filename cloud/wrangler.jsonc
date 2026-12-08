@@ -9,6 +9,10 @@
   "compatibility_date": "2026-11-20",
   "workers_dev": true,
   "preview_urls": false,
+  // 운영: 인공랩 통합 계정 로그인 (2026-12-08 전환, docs/web/account-login.md). 이 두 덩이를 빼고 다시 배포하면 예전 로그인.
+  // 로컬 시험 스크립트는 --var AUTH_MODE:legacy 로 덮는다
+  "vars": { "AUTH_MODE": "account", "ACCOUNT_ORIGIN": "https://account.ingonglab.com", "PUBLIC_HOST": "worship.ingonglab.com" },
+  "services": [{ "binding": "ACCOUNT", "service": "ingonglab-account" }],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

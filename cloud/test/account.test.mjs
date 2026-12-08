@@ -210,6 +210,8 @@ test('workers.dev: 계정 모드에서 브라우저 화면만 ingonglab.com 으�
   assert.equal((await go('/api/v1/desktop/me', { headers: { authorization: 'Bearer x' } })).headers.get('location'), null);
   assert.equal((await go('/auth/desktop/start', { method: 'POST', body: '{}' })).headers.get('location'), null);
   assert.ok(!(await go('/outputs/main?key=a.b')).headers.get('location')?.startsWith('https://worship.ingonglab.com'));
+  const stale = await go('/owner', { headers: { cookie: 'wp_session=old' } });
+  assert.equal(stale.headers.get('location'), `${ACCOUNT}/login?return=${encodeURIComponent('https://worship.ingonglab.com/owner')}`);
   const legacy = await worker.fetch(new Request(dev + '/login'), { ...env, AUTH_MODE: undefined });
   assert.equal(legacy.status, 200);
 });

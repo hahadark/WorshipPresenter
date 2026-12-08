@@ -10,7 +10,7 @@ const freePort = () => new Promise(res => { const s = net.createServer(); s.list
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = await freePort(), insp = await freePort();
 const persist = mkdtempSync(join(tmpdir(), 'wp-etag-'));
-const dev = spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(insp), '--local', '--persist-to', persist, '--show-interactive-dev-session=false'], { cwd: cloud, stdio: 'ignore' });
+const dev = spawn(process.execPath, [wrangler, 'dev', '--var', 'AUTH_MODE:legacy', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(insp), '--local', '--persist-to', persist, '--show-interactive-dev-session=false'], { cwd: cloud, stdio: 'ignore' });
 const base = `http://127.0.0.1:${port}`;
 for (let i = 0; i < 200; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch { } await sleep(300); }
 const file = join(cloud, 'public', 'sw.js');

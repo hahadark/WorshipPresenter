@@ -30,6 +30,13 @@
 이미 연결한 PC 는 구성원 줄의 `subject` 에 묶여 있고, 계정을 이어도 `subject` 는 바꾸지 않으므로 그대로 된다.
 **옛 줄을 잇기 전에** 통합 계정으로 PC 를 연결하면 새 빈 교회에 연결되므로, 잇기를 먼저 한다.
 
+## 운영 전환 기록 (2026-12-08)
+
+- 1단계(옛 모드) 8ad963e2 → 0009 적용 → 옛 줄 3개를 tgkim 에 이음 → 2단계(계정 모드) a57adb50. 전환 전 버전 50e12f51.
+- 운영 설정은 `cloud/wrangler.jsonc` 맨 위의 `vars` · `services` 다. 아래 '운영 반영' 절차는 이미 끝났다.
+- 배포: `cloud/` 에서 D1 id 를 채운 `wrangler.preview.jsonc` 를 만든 뒤 `npx wrangler deploy -c wrangler.preview.jsonc --env=""` (비밀값은 Worker 에 있는 것이 그대로 남는다).
+- 되돌리기(옛 로그인): `npx wrangler rollback 8ad963e2-66a4-48c9-9497-7d749c0c82de --name worshippresenter-web`. 이은 account_id 는 남겨 둔다.
+
 ## 운영 반영 (사관님 확인 뒤)
 
 옛 줄 잇기(6)를 끝낸 뒤에 계정 모드를 배포(7)한다. 그 전에 운영 계정 서비스에 `Origin: null` 로그아웃 수정(안내서 7ef375d)이 올라가 있어야 한다.

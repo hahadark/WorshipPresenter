@@ -211,7 +211,7 @@ async function main() {
   VIA = `http://127.0.0.1:${vport}`;
   let devLog = '';
   const startDev = async (p, i) => {
-    const d = spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(p), '--inspector-port', String(i), '--local', '--persist-to', persist, '--show-interactive-dev-session=false',
+    const d = spawn(process.execPath, [wrangler, 'dev', '--var', 'AUTH_MODE:legacy', '--ip', '127.0.0.1', '--port', String(p), '--inspector-port', String(i), '--local', '--persist-to', persist, '--show-interactive-dev-session=false',
       '--var', `GOOGLE_FAKE:${fake.url}`, '--var', `GOOGLE_CLIENT_ID:${CLIENT_ID}`, '--var', `GOOGLE_CLIENT_SECRET:${CLIENT_SECRET}`, '--var', 'TIER_CACHE_MS:0',
       '--var', 'SERVICE_OVERRIDES:{"freeSignupsPerDay":100000,"signupsPerIpPerHour":1000}'], { cwd: cloud, stdio: ['ignore', 'pipe', 'pipe'] });
     d.stdout.on('data', x => { devLog += x; }); d.stderr.on('data', x => { devLog += x; });

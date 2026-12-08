@@ -47,7 +47,7 @@ async function main() {
   // 1) 로컬 클라우드
   const port = await freePort();
   const base = given || `http://127.0.0.1:${port}`;
-  const dev = given ? null : spawn(process.execPath, [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--local', '--show-interactive-dev-session=false'], { cwd: cloud, stdio: 'ignore' });
+  const dev = given ? null : spawn(process.execPath, [wrangler, 'dev', '--var', 'AUTH_MODE:legacy', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--local', '--show-interactive-dev-session=false'], { cwd: cloud, stdio: 'ignore' });
   let app = null, browser = null;
   try {
     for (let t0 = Date.now(); dev; ) { try { if ((await fetch(base + '/health')).ok) break; } catch { /* 아직 */ } if (Date.now() - t0 > 90000) throw new Error('wrangler dev 가 뜨지 않음'); await sleep(300); }
