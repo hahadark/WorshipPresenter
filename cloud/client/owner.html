@@ -11,7 +11,7 @@
 <body>
 <main>
   <div class="row" style="justify-content:space-between">
-    <div><h1>워십프리젠터 웹</h1><div class="muted" id="church"></div></div>
+    <div><h1>워십프리젠터 웹</h1><div class="muted" id="church"></div><div class="muted" id="switch" hidden></div></div>
     <div class="row"><a href="/help" target="_blank" rel="noopener">도움말</a><button type="button" id="logout">나가기</button></div>
   </div>
   <!-- 처음 한 번 안내 (client/guide.js — 닫으면 이 브라우저에서는 다시 안 뜸) -->
@@ -63,6 +63,8 @@
     <p class="err" id="err"></p>
     <table><thead><tr><th>이름</th><th>종류</th><th>만든 날</th><th>마지막 사용</th><th></th></tr></thead><tbody id="creds"></tbody></table>
   </div>
+  <p class="muted" id="google-why" hidden></p>
+  <div id="legacy-people">
   <!-- 3단계 (web-egui): 사람 · 교회 AI — cloud/client/control/owner-extra.js -->
   <h2>사람 (편집자 · 보기만)</h2>
   <div class="box" id="wp-people"><span class="muted">불러오는 중…</span></div>
@@ -85,9 +87,11 @@
     <p class="err" id="ss-err"></p>
     <table><thead><tr><th>사람</th><th>기기</th><th>마지막 사용</th><th></th></tr></thead><tbody id="ss-list"></tbody></table>
   </div>
+  </div>
   <h2>교회 AI</h2>
   <div class="box" id="wp-ai"><span class="muted">불러오는 중…</span></div>
 </main>
+<script src="/cloud/account-logout.js"></script>
 <script src="/cloud/guide.js"></script>
 <script src="/cloud/owner.js"></script>
 <script src="/cloud/control/owner-extra.js"></script>

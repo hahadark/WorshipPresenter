@@ -13,6 +13,7 @@ import { forgetTier, RESERVED_CHURCHES } from '../tiers/index.mjs';
 import { DRIVE_FILE_SCOPE, SCOPES, endpoints, forgetToken, googleConfigured, readIdToken, sealToken, tokenRequest, accountOf, markDisconnected, unsealToken } from './google.mjs';
 import { churchFolder, forgetFolders } from './folders.mjs';
 import { googleLogin, validInviteToken } from '../identity/login.mjs';
+import { accountMode, loginUrl } from '../identity/account.mjs';
 
 const enc = new TextEncoder();
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -39,7 +40,8 @@ export async function unpackState(env, text, now = Date.now()) {
 async function challenge(verifier) {
   return b64u(await crypto.subtle.digest('SHA-256', enc.encode(verifier)));
 }
-const back = (url, why) => Response.redirect(`${url.origin}/login?google=${encodeURIComponent(why)}`, 302);
+// 계정 모드에서 구글은 드라이브 연결뿐이라 까닭은 주인 화면에 보인다
+const back = (url, why, env) => Response.redirect(`${url.origin}/${env && accountMode(env) ? 'owner' : 'login'}?google=${encodeURIComponent(why)}`, 302);
 const redirectUri = (env, url) => (typeof env.GOOGLE_REDIRECT_URI === 'string' && env.GOOGLE_REDIRECT_URI ? env.GOOGLE_REDIRECT_URI : `${url.origin}/auth/google/callback`);
 const safeNext = n => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.includes('\\') ? n.slice(0, 300) : '');
 
@@ -56,18 +58,19 @@ async function start(request, env, url) {
   if (!auth.configured(env) || !googleConfigured(env)) return fail(404, '구글 연결이 아직 설정되지 않았습니다 (docs/web/google-setup.md).');
   const q = url.searchParams;
   const mode = q.get('mode') || 'login';
+  if (accountMode(env) && mode !== 'connect') return Response.redirect(loginUrl(request, env, '/'), 302);
   if (!['signup', 'login', 'connect'].includes(mode)) return fail(400, 'mode 는 signup · login · connect 중 하나입니다.');
   const st = { m: mode, s: rand(24), v: rand(64), e: Date.now() + 600_000, n: safeNext(q.get('next')) };
   if (mode === 'signup') {
     const name = String(q.get('name') || '').normalize('NFC').replace(/[\u0000-\u001f\u007f<>]/g, '').trim();
-    if (name.length < 2 || name.length > 60) return back(url, 'name');
+    if (name.length < 2 || name.length > 60) return back(url, 'name', env);
     const want = String(q.get('church') || '').trim().toLowerCase();
-    if (want && (!validChurch(want) || RESERVED_CHURCHES.includes(want))) return back(url, 'church-id');
+    if (want && (!validChurch(want) || RESERVED_CHURCHES.includes(want))) return back(url, 'church-id', env);
     st.name = name; st.c = want;
   }
   if (mode === 'connect') {
     const s = await auth.sessionOf(request, env);
-    if (!s || s.role !== 'owner') return back(url, 'owner');
+    if (!s || s.role !== 'owner') return back(url, 'owner', env);
     st.c = s.church;
   }
   if (mode === 'login') {
@@ -106,14 +109,19 @@ async function callback(request, env, url) {
   if (!auth.configured(env) || !googleConfigured(env)) return fail(404, '구글 연결이 아직 설정되지 않았습니다.');
   const st = await unpackState(env, auth.cookies(request)[OAUTH_COOKIE]);
   const q = url.searchParams;
-  if (!st || !q.get('state') || !auth.safeEqual(q.get('state'), st.s)) return back(url, 'state');
-  if (q.get('error')) return back(url, q.get('error') === 'access_denied' ? 'denied' : 'google');
+  if (!st || !q.get('state') || !auth.safeEqual(q.get('state'), st.s)) return back(url, 'state', env);
+  if (q.get('error')) return back(url, q.get('error') === 'access_denied' ? 'denied' : 'google', env);
+  if (accountMode(env)) {
+    if (st.m !== 'connect') return Response.redirect(loginUrl(request, env, '/'), 302);
+    const s = await auth.sessionOf(request, env);
+    if (!s || s.church !== st.c || s.role !== 'owner') return fail(403, '주인으로 로그인한 뒤 다시 연결해 주세요.');
+  }
   let tok;
   try {
     tok = await tokenRequest(env, { grant_type: 'authorization_code', code: q.get('code') || '', client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: redirectUri(env, url), code_verifier: st.v });
-  } catch { return back(url, 'token'); }
+  } catch { return back(url, 'token', env); }
   const who = readIdToken(env, tok.id_token);
-  if (!who) return back(url, 'token');
+  if (!who) return back(url, 'token', env);
   const subject = `google:${who.sub}`;
   const now = Date.now();
   if (st.m === 'login') {
@@ -121,8 +129,8 @@ async function callback(request, env, url) {
     return googleLogin(env, request, url, st, who, [`${OAUTH_COOKIE}=; Path=/auth/google; Max-Age=0; SameSite=Lax; HttpOnly${url.protocol === 'https:' ? '; Secure' : ''}`]);
   }
   // 가입 · 다시 연결은 drive.file 이 꼭 있어야 한다 (구글 동의 화면에서 사람이 칸을 끌 수 있다)
-  if (!String(tok.scope || '').split(/\s+/).includes(DRIVE_FILE_SCOPE)) return back(url, 'scope');
-  if (!tok.refresh_token) return back(url, 'refresh');
+  if (!String(tok.scope || '').split(/\s+/).includes(DRIVE_FILE_SCOPE)) return back(url, 'scope', env);
+  if (!tok.refresh_token) return back(url, 'refresh', env);
   if (st.m === 'connect') return connect(env, request, url, st, tok, who, now);
   return signup(env, request, url, st, tok, who, now, subject);
 }
@@ -144,7 +152,7 @@ async function saveAccount(env, church, tok, who, now) {
 async function connect(env, request, url, st, tok, who, now) {
   const a = await accountOf(env, st.c);
   // 다른 구글 계정의 드라이브로는 앞서 만든 파일이 보이지 않는다 (drive.file) → 막는다
-  if (a && a.google_sub !== who.sub) return back(url, 'other-account');
+  if (a && a.google_sub !== who.sub) return back(url, 'other-account', env);
   await saveAccount(env, st.c, tok, who, now);
   return done(url, st.n || '/owner', []);
 }
@@ -156,24 +164,24 @@ async function signup(env, request, url, st, tok, who, now, subject) {
   if (mine.results.length >= SERVICE_LIMITS.freeChurchesPerGoogleAccount) {
     const church = mine.results[0].id;
     const m = await env.DB.prepare('SELECT * FROM members WHERE church_id = ?1 AND subject = ?2 AND disabled_at IS NULL').bind(church, subject).first();
-    if (!m) return back(url, 'exists');
+    if (!m) return back(url, 'exists', env);
     return done(url, '/owner?google=exists', await ownerCookies(env, request, church, m));
   }
   const ip = ipOf(request);
   const hr = Math.floor(now / 3600_000);
   const k = `${ip}/${hr}`;
-  if ((signupIps.get(k) || 0) >= SERVICE_LIMITS.signupsPerIpPerHour) return back(url, 'too-many');
+  if ((signupIps.get(k) || 0) >= SERVICE_LIMITS.signupsPerIpPerHour) return back(url, 'too-many', env);
   const today = (await env.DB.prepare("SELECT COUNT(*) AS n FROM churches WHERE tier = 'free' AND created_at >= ?1").bind(Date.parse(dayOf(now))).first())?.n || 0;
-  if (today >= SERVICE_LIMITS.freeSignupsPerDay) return back(url, 'full');
+  if (today >= SERVICE_LIMITS.freeSignupsPerDay) return back(url, 'full', env);
   let church = st.c;
   for (let i = 0; i < 5; i++) {
     if (!church) church = `c-${rand(8, ALPHA)}`;
     const r = await env.DB.prepare("INSERT INTO churches (id, name, created_at, tier, tier_changed_at, signup_by) VALUES (?1, ?2, ?3, 'free', ?3, ?4) ON CONFLICT (id) DO NOTHING").bind(church, st.name, now, subject).run();
     if (r.meta.changes) break;
-    if (st.c) return back(url, 'church-taken');
+    if (st.c) return back(url, 'church-taken', env);
     church = '';
   }
-  if (!church) return back(url, 'google');
+  if (!church) return back(url, 'google', env);
   if (signupIps.size > 5000) signupIps.clear();
   signupIps.set(k, (signupIps.get(k) || 0) + 1);
   const id = auth.newId();

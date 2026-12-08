@@ -1,6 +1,7 @@
 // 워십프리젠터 웹판 Worker — 로그인 · 길 나누기. 실시간과 설치판 중계는 교회마다 하나인 중계실(room.mjs)이 한다.
 // 정적 파일(/shared · /outputs/*.js · /cloud/* …)은 Cloudflare 가 Worker 를 거치지 않고 바로 보낸다 (공개된 GPL 코드, 요청 수에 안 들어감).
 // 여기로 오는 것은 페이지(HTML) · 실시간 · API · 설치판 파일뿐이고, 모두 로그인을 본다.
+import { accountChurches, accountHeaders, accountMode, AccountDenied, AccountUnavailable, hasAccountCookie, leaveCfg, loginUrl } from './identity/account.mjs';
 import * as auth from './auth.mjs';
 import * as guard from './guard.mjs';
 import { PROTOCOL, SESSION_TTL, can, fail, homeOf, json, route, validChurch } from './protocol.mjs';
@@ -56,8 +57,10 @@ function withCookies(response, list) {
 export default {
   async fetch(request, env) {
     try {
-      return await handle(request, env);
+      return accountHeaders(await handle(request, env), env);
     } catch (e) {
+      if (e instanceof AccountUnavailable) return fail(503, '로그인 확인 서비스가 응답하지 않습니다. 잠시 뒤에 다시 해 보세요.', { code: 'account_unavailable' });
+      if (e instanceof AccountDenied) return fail(403, e.message, { code: 'account_denied' });
       console.error('요청 처리 실패', e?.stack || e);
       return fail(500, '클라우드가 요청을 처리하지 못했습니다.');
     }
@@ -78,10 +81,22 @@ async function handle(request, env) {
   const bearer = auth.splitKey((request.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''));
   if (!signed && !bearer) {
     const lim = Number(env.ANON_PER_MINUTE) > 0 ? Number(env.ANON_PER_MINUTE) : guard.MEM_LIMITS.anon;
-    if (guard.throttled('anon', ipOf(request), lim)) return fail(429, '요청이 너무 많습니다. 잠시 뒤에 다시 해 보세요.');
+    // 통합 계정 쿠키가 있으면(아직 확인 전) 따로 넉넉히 센다
+    const acct = accountMode(env) && hasAccountCookie(request);
+    if (guard.throttled(acct ? 'acct' : 'anon', ipOf(request), acct ? lim * 4 : lim)) return fail(429, '요청이 너무 많습니다. 잠시 뒤에 다시 해 보세요.');
   }
   if (path === '/health') return json({ ok: true, protocol: PROTOCOL, configured: auth.configured(env) });
-  if (path === '/login' && method === 'GET') return page('login', { v: PROTOCOL, demo: demo.demoEnabled(env) });
+  if (accountMode(env) && (path === '/help' || path === '/help/') && method === 'GET') return page('help', { v: PROTOCOL });
+  if (path === '/login' && method === 'GET') {
+    if (accountMode(env)) {
+      const next = url.searchParams.get('next');
+      const back = next?.startsWith('/') ? next : '/';
+      // 기기 접속 열쇠 · PIN 은 계속 이 화면에서 (?device=1)
+      if (!url.searchParams.has('device')) return Response.redirect(loginUrl(request, env, back), 302);
+      return page('login', { v: PROTOCOL, demo: demo.demoEnabled(env), accountLogin: loginUrl(request, env, back) });
+    }
+    return page('login', { v: PROTOCOL, demo: demo.demoEnabled(env) });
+  }
   if (path === '/auth/login' && method === 'POST') return login(request, env, url);
   if (path === '/auth/logout' && method === 'POST') {
     if (!sameOrigin(request, url)) return fail(403, '다른 곳에서 온 요청입니다.');
@@ -93,7 +108,7 @@ async function handle(request, env) {
   if (path.startsWith('/auth/google/')) { const x = await google.publicRoute(request, env, url); if (x) return x; }
   if (path.startsWith('/auth/desktop/') || path.startsWith('/api/v1/desktop/')) { const x = await desktop.publicRoute(request, env, url); if (x) return x; }
   if (path.startsWith('/c/')) { const x = await cue.route(request, env, url); if (x) return x; }
-  if (path.startsWith('/auth/')) { const x = await identity.publicRoute(request, env, url); if (x) return x; }
+  if (!accountMode(env) && path.startsWith('/auth/')) { const x = await identity.publicRoute(request, env, url); if (x) return x; }
   if (isPhonePath(path)) return media.publicRoute(request, env, url, toRoom); // 휴대폰 카메라: 로그인 대신 서명 링크
 
   // 설치판(2B)의 자료 동기화: 쿠키 대신 설치판 연결 열쇠 (data/index.mjs bearer)
@@ -101,12 +116,21 @@ async function handle(request, env) {
   if (dr?.kind === 'data') return data.bearer(request, env, url, dr, tiered(data.handle));
   if (dr?.kind === 'assets') return data.bearer(request, env, url, dr, tiered(assets.handle)); // 2C 파일 (같은 열쇠 확인)
 
-  const session = await auth.sessionOf(request, env);
-  const renewed = session ? await easyLogin.maybeRenew(env, request, session).catch(() => null) : null; // 이 기기 기억: 하루 넘게 쓰면 90일로
+  const deviceRequest = bearer || request.headers.has('x-pin') || url.searchParams.has('key') || path === '/demo';
+  let session = null;
+  try {
+    session = await auth.sessionOf(request, env, { deviceOnly: !!deviceRequest });
+  } catch (e) {
+    // 리모컨 · 편집기 껍데기는 PIN 칸이 로그인이다 — 계정 서비스가 멈춰도 열린다
+    const shell = route(method, path, url.searchParams);
+    if (!(e instanceof AccountUnavailable) || shell?.kind !== 'page' || !['remote', 'editor'].includes(shell.page)) throw e;
+  }
+  const renewed = session && !session.account ? await easyLogin.maybeRenew(env, request, session).catch(() => null) : null; // 이 기기 기억: 하루 넘게 쓰면 90일로
   // 둘러보기 (로그인 없이 — 데모 쿠키를 준다)
   if (path === '/demo' && method === 'GET') return demo.enter(request, env, url, session, (name, cfg) => page(name, { v: PROTOCOL, ...cfg, authed: true }));
   if (session?.role === 'demo') { const x = demo.demoRate(request, env); if (x) return x; }
   if (path === '/' && (method === 'GET' || method === 'HEAD')) {
+    if (!session && accountMode(env)) return Response.redirect(loginUrl(request, env), 302);
     const to = !session ? '/login' : homeOf(session.role);
     return Response.redirect(url.origin + to, 302);
   }
@@ -168,11 +192,11 @@ async function handle(request, env) {
       const res = page(r.page, { v: PROTOCOL, church, role: '', authed: false, page: r.page });
       return withCookies(res, [auth.setCookie(auth.CHURCH_COOKIE, church, request, 400 * 86400, false)]);
     }
-    return Response.redirect(`${url.origin}/login?next=${encodeURIComponent(path + url.search)}`, 302);
+    return Response.redirect(`${loginUrl(request, env)}`, 302);
   }
 
   if (r.cap && !can(s.role, r.cap)) {
-    if (r.kind === 'page') return page('denied', { v: PROTOCOL, church: s.church, role: s.role }, 403);
+    if (r.kind === 'page') return page('denied', { v: PROTOCOL, church: s.church, role: s.role, ...leaveCfg(env, s, url.origin + '/help') }, 403);
     return fail(403, '이 기기에는 그 권한이 없습니다.');
   }
   // 쿠키로 온 쓰기 요청 · 실시간 연결은 같은 곳에서 온 것만 (다른 사이트가 몰래 보내지 못하게)
@@ -191,7 +215,9 @@ async function handle(request, env) {
     s = { ...s, tier: t, limits: tiers.roomLimits(t.tier, env) };
   }
   let res;
-  if (r.kind === 'page') res = await withShell(env, page(r.page, { v: PROTOCOL, church: s.church, role: s.role, authed: true, page: r.page }));
+  const picked = s.account && url.searchParams.get('c') === s.church ? [auth.setCookie(auth.CHURCH_COOKIE, s.church, request, 400 * 86400, false)] : [];
+  const churches = s.account && r.page === 'owner' ? { churches: await accountChurches(env, s.church, s.cred) } : {};
+  if (r.kind === 'page') res = await withShell(env, page(r.page, { v: PROTOCOL, church: s.church, role: s.role, authed: true, page: r.page, ...churches, ...leaveCfg(env, s, url.origin + '/help') }));
   else if (r.kind === 'api') res = await api(request, env, url, s);
   else if (r.kind === 'data') res = await data.handle(request, env, url, s, r);
   else if (r.kind === 'identity') res = await identity.handle(request, env, url, s, r);
@@ -202,7 +228,7 @@ async function handle(request, env) {
   else if (r.kind === 'tiers') res = await tiers.handle(request, env, url, s, r);
   else if (r.kind === 'desktops') res = await desktop.handle(request, env, url, s, r); // 로그인된 설치판 PC (주인)
   else res = await toRoom(env, request, s);
-  return withCookies(res, [...(fresh?.headers || []), ...(renewed || [])]);
+  return withCookies(res, [...(fresh?.headers || []), ...(renewed || []), ...picked]);
 }
 
 /**

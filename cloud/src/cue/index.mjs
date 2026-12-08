@@ -17,6 +17,7 @@ import { tierOf } from '../tiers/index.mjs';
 import * as drive from '../drive/docs.mjs';
 import { noteUse } from '../desktop/keys.mjs';
 import { buildMeeting } from './build.mjs';
+import { AccountUnavailable, leaveCfg, loginUrl } from '../identity/account.mjs';
 
 const RE = /^\/c\/([a-z0-9][a-z0-9-]{0,38}[a-z0-9])\/cue(\/[a-z/]*)?$/;
 const ipOf = request => request.headers.get('cf-connecting-ip') || 'local';
@@ -26,9 +27,16 @@ const call = (env, church, path, init = {}) => roomOf(env, church).fetch(new Req
 
 /** 이 교회의 사람(로그인)인가 · 주인 · 편집자인가 */
 async function whoIs(request, env, church) {
-  const s = await auth.sessionOf(request, env);
+  // 공개 보기 · 현장 PIN 은 계정 서비스가 멈춰도 되어야 한다 → 못 물었으면 down 으로 두고, 로그인이 꼭 필요할 때만 503
+  let s = null, down = null;
+  try {
+    s = await auth.sessionOf(request, env, { create: false }); // 남의 교회 큐를 보는 것만으로 교회가 생기지 않게
+  } catch (e) {
+    if (!(e instanceof AccountUnavailable)) throw e;
+    down = e;
+  }
   const here = !!s && s.church === church && s.role !== 'demo';
-  return { s, member: here && can(s.role, 'read'), editor: here && (s.role === 'owner' || s.role === 'member-editor') };
+  return { s, down, member: here && can(s.role, 'read'), editor: here && (s.role === 'owner' || s.role === 'member-editor') };
 }
 
 /** 큐시트 · 곡 문서 읽기 (등급 저장소: D1 또는 구글 드라이브) */
@@ -113,10 +121,11 @@ export async function route(request, env, url) {
   const who = await whoIs(request, env, church);
   const st = await call(env, church, '/state').then(r => r.json());
   const canView = st.view === 'public' || who.member;
+  if (who.down && ((sub === '/setup' || sub === '/api/setup') || (!canView && sub !== '/control' && sub !== '/ws'))) throw who.down;
 
   if (method === 'GET' && (sub === '' || sub === '/control' || sub === '/setup')) {
-    if (sub === '/setup' && !who.editor) return who.s && who.s.church === church ? page('denied', { church, role: who.s.role }, 403) : Response.redirect(`${url.origin}/login?next=${encodeURIComponent(base + '/setup')}`, 302);
-    if (sub === '' && !canView) return Response.redirect(`${url.origin}/login?next=${encodeURIComponent(base)}`, 302);
+    if (sub === '/setup' && !who.editor) return who.s && who.s.church === church ? page('denied', { church, role: who.s.role, ...leaveCfg(env, who.s, url.origin + '/help') }, 403) : Response.redirect(loginUrl(request, env), 302);
+    if (sub === '' && !canView) return Response.redirect(loginUrl(request, env), 302);
     const name = (await env.DB.prepare('SELECT name FROM churches WHERE id = ?1').bind(church).first())?.name || church;
     const res = page(sub === '' ? 'cue-view' : sub === '/control' ? 'cue-control' : 'cue-setup', { church, churchName: name, base, editor: who.editor, member: who.member, view: st.view });
     return res;

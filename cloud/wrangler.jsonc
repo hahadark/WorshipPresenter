@@ -33,5 +33,19 @@
   ],
   // 2단계 C: 그림 · 영상 · 글꼴 (비공개 저장통 — r2.dev · 사용자 도메인 공개 주소는 켜지 않는다. Worker 가 로그인을 본 뒤 내보낸다)
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "worshippresenter-web-assets" }],
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
+  // 시험용 (npm run deploy:preview): 운영과 따로인 D1 · R2 · Durable Object, 인공랩 통합 계정 로그인 (docs/web/account-login.md).
+  // 위(운영) 설정에는 ACCOUNT 바인딩 · AUTH_MODE 를 두지 않는다. env 안에는 바인딩이 물려지지 않아 다시 적는다
+  "env": {
+    "preview": {
+      "workers_dev": false,
+      "routes": [{ "pattern": "worship-preview.ingonglab.com", "custom_domain": true }],
+      "vars": { "AUTH_MODE": "account", "ACCOUNT_ORIGIN": "https://account-preview.ingonglab.com" },
+      "services": [{ "binding": "ACCOUNT", "service": "ingonglab-account-preview" }],
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "ChurchRoom" }, { "name": "CUES", "class_name": "CueRoom" }] },
+      "d1_databases": [{ "binding": "DB", "database_name": "worshippresenter-web-preview", "database_id": "7410994a-aeb0-46a4-999f-1546f509db28", "migrations_dir": "migrations" }],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "worshippresenter-web-preview-assets" }],
+      "observability": { "enabled": false }
+    }
+  }
 }

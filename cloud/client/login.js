@@ -14,6 +14,13 @@
   try { church = church || decodeURIComponent((document.cookie.match(/(?:^|; )wp_church=([^;]*)/) || [])[1] || ''); } catch (e) { /* 무시 */ }
   $('church').value = church;
   if (cfg.demo) $('gdemo').hidden = false; // 둘러보기는 DEMO_ENABLED=1 일 때만
+  // 통합 계정 모드(/login?device=1): 사람은 계정 서비스로, 이 화면에는 기기 열쇠 · PIN 만 남긴다
+  function accountOnly() {
+    $('google').textContent = '인공랩 계정으로 로그인';
+    $('google').href = cfg.accountLogin;
+    for (const el of [$('pw'), $('new'), $('remember').closest('label'), document.querySelector('.or'), $('login'), document.querySelector('label[for=login]')]) el.hidden = true;
+    $('adv').open = true;
+  }
 
   /** 돌아갈 곳: 같은 사이트 안의 길만 */
   const safe = n => (/^\/(?!\/)[^\\]*$/.test(n || '') ? n : '');
@@ -114,4 +121,5 @@
   $('f').addEventListener('submit', e => { e.preventDefault(); login($('church').value, $('secret').value); });
   if (frag.get('church') && frag.get('key')) { $('adv').open = true; login(frag.get('church'), frag.get('key')); }
   if (church && q.get('c')) $('adv').open = true; // 교회가 적힌 주소로 왔으면 (예전 안내) 고급을 열어 둔다
+  if (cfg.accountLogin) accountOnly();
 })();

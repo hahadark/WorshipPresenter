@@ -4,6 +4,7 @@
 // - 틀린 횟수는 D1 에 센다 (기기 주소별 5번마다 30초~, PIN 은 교회 전체 30번이면 15분 — 긴 열쇠는 교회 전체를 잠그지 않는다).
 import * as guard from './guard.mjs';
 import { ROLES, SESSION_TTL, validChurch } from './protocol.mjs';
+import { accountMode, accountSession, currentAccount, hasAccountCookie } from './identity/account.mjs';
 import { memberAlive } from './identity/members.mjs'; // 2단계 사람 계정 ('m:' 열쇠)
 import { demoAlive } from './tiers/demo.mjs'; // 7단계 둘러보기 ('d:' 열쇠)
 import * as desktop from './desktop/keys.mjs'; // 웹 계정으로 설치판 로그인 ('p:' 열쇠, docs/web/desktop-login.md)
@@ -116,9 +117,17 @@ export async function credentialAlive(env, church, cred, now = Date.now(), role 
 }
 
 /** 요청의 쿠키 → 로그인 정보 (없거나 죽었으면 null) */
-export async function sessionOf(request, env) {
+export async function sessionOf(request, env, { deviceOnly = false, create = true } = {}) {
   if (!configured(env)) return null;
   const s = await readToken(env, cookies(request)[COOKIE]);
+  if (accountMode(env)) {
+    // 기기 열쇠 · PIN 은 그대로 먼저. 예전 사람 로그인('m:' 쿠키)은 보지 않는다. 둘러보기 쿠키는 통합 계정 로그인에 밀린다
+    const yields = s && s.role === 'demo' && !deviceOnly && hasAccountCookie(request);
+    if (s && !yields && !String(s.cred).startsWith('m:') && await credentialAlive(env, s.church, s.cred, Date.now(), s.role)) return s;
+    if (deviceOnly) return null;
+    const account = await currentAccount(request, env);
+    return account ? accountSession(request, env, account, { create }) : null;
+  }
   if (!s || !(await credentialAlive(env, s.church, s.cred, Date.now(), s.role))) return null;
   return s;
 }

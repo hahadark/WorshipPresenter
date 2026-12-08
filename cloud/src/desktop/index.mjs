@@ -23,6 +23,7 @@ import { fail, json, validChurch } from '../protocol.mjs';
 import { page } from '../pages.mjs';
 import { readBody } from '../data/documents.mjs';
 import { parseCred } from '../identity/members.mjs';
+import { leaveCfg, loginUrl } from '../identity/account.mjs';
 import * as keys from './keys.mjs';
 import { forget, keyRow, memberRole } from './keys.mjs';
 export { desktopAlive, noteUse, verifyChurchKey } from './keys.mjs';
@@ -279,8 +280,8 @@ export async function publicRoute(request, env, url) {
     const r = url.searchParams.get('r') || '';
     if (!ID_RE.test(r)) return fail(404, '없는 요청입니다.');
     const s = await auth.sessionOf(request, env);
-    if (!s) return Response.redirect(`${url.origin}/login?next=${encodeURIComponent(p + '?r=' + r)}`, 302);
-    return page('desktop', { mode: p.endsWith('done') ? 'done' : 'approve', r, church: s.church });
+    if (!s) return Response.redirect(loginUrl(request, env), 302);
+    return page('desktop', { mode: p.endsWith('done') ? 'done' : 'approve', r, church: s.church, ...leaveCfg(env, s, url.href) });
   }
   if (p.startsWith('/api/v1/desktop/')) return desktopApi(request, env, url);
   return null;

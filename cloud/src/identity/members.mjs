@@ -26,7 +26,8 @@ export function view(row) {
   return {
     id: row.id, role: row.role, label: row.label,
     provider: provider === 'pw' ? 'password' : provider,
-    ...(provider === 'pw' ? { login: name } : provider === 'google' ? { google: true, email: row.email || '' } : { email: name }), // google: 구글 번호는 내보내지 않고 확인된 이메일만 (쉬운 로그인)
+    ...(provider === 'account' ? { login: row.account_username || '' } : {}),
+    ...(provider === 'pw' ? { login: name } : provider === 'google' ? { google: true, email: row.email || '' } : provider === 'account' ? {} : { email: name }), // google: 구글 번호는 내보내지 않고 확인된 이메일만 (쉬운 로그인)
     createdAt: row.created_at, lastLoginAt: row.last_login_at ?? null,
   };
 }

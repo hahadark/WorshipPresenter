@@ -26,7 +26,7 @@
   const fmtCode = c => (c && c.length === 6 ? `${c.slice(0, 3)} — ${c.slice(3)}` : c || '');
   async function relogin() {
     await fetch('/auth/logout', { method: 'POST', headers: H }).catch(() => null);
-    location.replace('/login?next=' + encodeURIComponent('/auth/desktop/approve?r=' + R));
+    window.wpLeave('/auth/desktop/approve?r=' + R);
   }
   function tick() {
     if (!info) return;

@@ -82,10 +82,27 @@
       creds();
     }
   });
+  // 통합 계정 모드: 구글 · 비밀번호 사람 로그인이 꺼져 있으므로 그 사람 · 초대 · 기기 구획은 감춘다
+  const cfg = (() => { try { return JSON.parse($('wp-cfg').textContent) || {}; } catch (e) { return {}; } })();
+  if ((cfg.churches || []).length > 1) {
+    $('switch').hidden = false;
+    $('switch').append('교회 바꾸기: ');
+    for (const c of cfg.churches.filter(x => x.id !== cfg.church)) {
+      const a = document.createElement('a');
+      a.href = '/owner?c=' + encodeURIComponent(c.id);
+      a.textContent = c.name;
+      $('switch').append(a, ' ');
+    }
+  }
+  if (cfg.accountMode) {
+    $('legacy-people').hidden = true;
+    const why = new URLSearchParams(location.search).get('google');
+    if (why) { $('google-why').textContent = `구글 드라이브를 연결하지 못했습니다 (${why}).`; $('google-why').hidden = false; }
+  }
   $('logout').onclick = async () => {
     // 6단계: 이 브라우저에 못 올린 고친 것이 있으면 한 번 묻고, 보관한 교회 자료를 지운다 (client/offline/offline.js)
     if (window.wpOffline && !(await window.wpOffline.beforeLogout())) return;
-    await api('/auth/logout', { method: 'POST' }).catch(() => {}); location.replace('/login');
+    await api('/auth/logout', { method: 'POST' }).catch(() => {}); window.wpLeave();
   };
   room(); creds();
   setInterval(() => { if (!document.hidden) room(); }, 15000); // 숨긴 탭은 묻지 않는다 (요청 수)
