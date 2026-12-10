@@ -264,3 +264,11 @@ egui 0.37 은 API 가 바뀌었다: `App::ui(&mut self, ui, frame)`, `egui::Pane
 - 다른 망(LTE)에서도 넘기기. 연결 → 휴대폰 리모컨 → 다른 망에서도 쓰기(기본 꺼짐), 설정 `remote.relay` {enabled, url}. 코어 `relay.rs`, Worker `relay/` (`wp-remote-relay`, https://remote.ingonglab.com). 짜임 · 보호 · 한도 · 배포: **relay/README.md**.
 - 휴대폰 화면은 `web/remote` 를 그대로 쓴다 → `web/remote` 를 고치면 `cd relay; npm run deploy` 로 중계 쪽도 다시 올려야 같아진다 (build.mjs 가 안내 글을 못 찾으면 멈춤). 리모컨에 새 명령을 더하면 `relay.rs allowed` 에도 더해야 중계에서 된다.
 - 실제 LTE 휴대폰으로는 확인하지 못했다 (PC 의 390x844 브라우저 → 배포한 중계 → 개발 빌드 앱으로 확인).
+
+## 2026-12-11 2.5.0 공개 (LTE 리모컨 · 사회석 진행표 · 찬양팀 패드 · 비상용 예배 세트 · OBS 녹화/마이크 · 교독문 · 성찬 순서 · 유튜브 · 시작 전 점검)
+
+- https://github.com/hahadark/WorshipPresenter/releases/tag/v2.5.0 (Latest, 태그 v2.5.0 = rust 238a23d). 자산 4개 올린 것과 내려받은 것 SHA-256 같음, 공개 latest.yml = 2.5.0.
+- 시험 Windows wp-app 310 (1 제외) · wp-core 447 (23 제외) · wp-output 1, 맥 CI(run 48577680010) 309 · 442 · 1. parity 48/48 (화소 차 최대 4.3%), scenes e2e 6 · outputs 9 · auto 20, 웹 화면 e2e 45, 중계 e2e(remote.ingonglab.com, 개발 빌드) 12.
+- `tools/relay/e2e.js` 는 개발 빌드로만 돈다 (상태 파일 WP_RELAY_STATUS 가 debug 에만 있음).
+- 이 PC 설치판은 2.4.1 그대로 (임시 폴더 /S /TEST 설치로만 확인).
+- steelhead 의 자막 디자인 · PPT 일괄 변환 · 성경 줄 넘기기는 이 판에 없다.
