@@ -7271,7 +7271,7 @@ dependencies = [
 
 [[package]]
 name = "wp-app"
-version = "2.4.1"
+version = "2.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -7292,7 +7292,7 @@ dependencies = [
 
 [[package]]
 name = "wp-core"
-version = "2.4.1"
+version = "2.5.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -7330,7 +7330,7 @@ dependencies = [
 
 [[package]]
 name = "wp-output"
-version = "2.4.1"
+version = "2.5.0"
 dependencies = [
  "anyhow",
  "tao",
