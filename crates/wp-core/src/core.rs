@@ -376,7 +376,7 @@ impl Core {
             "hasLive": live["hasLive"],
             "visible": live["visible"].as_bool().unwrap_or(false) && !hold && !off_air,
             "held": hold,
-            "slide": if off_air { Value::Null } else { crate::reflow::for_screen(&live["slide"], kind == "overlay" && !self.obs_full).clone() },
+            "slide": if off_air { Value::Null } else { crate::reflow::payload(&live["slide"], kind == "overlay" && !self.obs_full) },
             "versionName": live["passage"]["versionName"].as_str().unwrap_or(""),
             "template": self.stage_template_for_deck(output, self.pres.live.as_ref().map(|l| &l.deck)), // [트랙 C] 'OBS 전체' 면 예배당 템플릿
             "obsFull": kind == "overlay" && self.obs_full, // [트랙 C]

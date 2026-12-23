@@ -13,7 +13,7 @@
 ## 긴 절 끊기 · 단어 바꾸기
 - 인스펙터 글자 탭, 편집 → 단어 바꾸기…. 코어 `reflow.rs`, 화면 `reflow_ui.rs`.
 - 설정 `split.lines{main,overlay}` · `split.noOrphan` · `wordReplace{on,rules}` (defaults.json 에는 넣지 않는다: 1.x 설정 지문).
-- F5 · F6 은 예배당 장을 넘긴다. 방송 화면은 slide["alt"]["overlay"] 에서 지금 장에 맞는 장.
+- F5 · F6 은 예배당 장을 넘긴다. 방송 화면은 slide["alt"]["overlay"] 에서 지금 장에 맞는 장. 방송이 더 잘게 끊기면 같은 예배당 장을 되풀이해(`sub`) 방송 장부터 넘긴다.
 
 ## 점검 인자
 `--menu-act <id>` · `--ppt-load <폴더>` · `--ppt-view N`

@@ -1780,6 +1780,12 @@ fn next_hint(d: &Deck, continuous: bool) -> egui::text::LayoutJob {
 
 /// 슬라이드 칩 글 (bible: '3:16' = 장절에서 책 이름 뺀 것, 찬양: 이름표)
 fn slide_chip_text(s: &Value) -> String {
+    // 방송이 더 잘게 끊긴 장: '38절 1/2 · 방송 2/3'
+    if let (Some(i), Some(n)) = (s["sub"][0].as_u64(), s["sub"][1].as_u64()) {
+        let mut base = s.clone();
+        base["sub"] = Value::Null;
+        return format!("{} · {}", slide_chip_text(&base), wp_core::i18n::tr_args("방송 {1}/{2}", &[&i, &n]));
+    }
     if let Some(l) = s["label"].as_str().filter(|x| !x.is_empty()) { return l.to_string(); }
     // 나뉜 절은 '38절 1/2'
     if let Some(p) = s["parts"].as_array().filter(|a| a.len() == 1).and_then(|a| a.first()) {

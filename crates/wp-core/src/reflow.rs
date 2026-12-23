@@ -3,6 +3,7 @@
 //! - 긴 절 끊기: 설정 `split.lines` { main: 0~4, overlay: 0~4 } (0 = 끔) · `split.noOrphan`.
 //!   절 묶음(분할: 자동은 한 절씩, 2~4절씩은 그만큼)을 화면 줄 수대로 장으로 나눈다. 낱말 중간에서는 끊지 않는다.
 //! - 넘기기 기준은 예배당 화면: 묶음(Deck)의 장 = 예배당 장. 방송 화면이 다르면 그 장에 `alt.overlay` 로 붙는다.
+//!   방송이 더 잘게 끊기면 같은 예배당 장이 방송 장 수만큼 이어진다 (`attach`).
 //! - 단어 바꾸기: 설정 `wordReplace` { on, rules: [{ on, from, to, targets: ["bible"|"song"|"notice"], screen: "all"|"main"|"overlay" }] }
 
 use crate::measure::{chain_for, fits_at};
@@ -196,6 +197,17 @@ fn set_alt(slide: &mut Value, mut over: Value) {
     if base != over {
         slide["alt"] = json!({ "overlay": over });
     }
+}
+
+/// 출력으로 보낼 장: 그 화면 것만, 넘기기용 칸(`alt`·`sub`)은 뺀다.
+/// (예배당 화면은 방송 장만 넘어갈 때 글이 같으므로 다시 그리지 않는다)
+pub fn payload(slide: &Value, overlay: bool) -> Value {
+    let mut s = for_screen(slide, overlay).clone();
+    if let Some(o) = s.as_object_mut() {
+        o.remove("alt");
+        o.remove("sub");
+    }
+    s
 }
 
 /// 그 화면이 그릴 장
@@ -404,14 +416,9 @@ pub fn bible_slides(settings: &Value, passage: &Value, opts: &SplitOpts) -> Vec<
     };
     if over_n > 0 {
         let over = paged(passage, opts, &tpl(1), over_n, orphan, &rules, true);
-        let starts = positions(&over);
-        let mine = positions(&main);
-        for (s, pos) in main.iter_mut().zip(mine) {
-            if let Some(o) = over.get(page_at(&starts, pos)) {
-                set_alt(s, o.clone());
-            }
-        }
-    } else if !rules.is_empty() {
+        return attach(main, &over);
+    }
+    if !rules.is_empty() {
         // 방송 규칙만 다른 경우: 같은 장 나눔에 방송 규칙을 따로
         let plain = if main_n > 0 { paged(passage, opts, &tpl(0), main_n, orphan, &rules, true) } else {
             let mut v = slides::build_bible(passage, opts);
@@ -420,15 +427,42 @@ pub fn bible_slides(settings: &Value, passage: &Value, opts: &SplitOpts) -> Vec<
             }
             v
         };
-        let starts = positions(&plain);
-        let mine = positions(&main);
-        for (s, pos) in main.iter_mut().zip(mine) {
-            if let Some(o) = plain.get(page_at(&starts, pos)) {
-                set_alt(s, o.clone());
+        main = attach(main, &plain);
+    }
+    main
+}
+
+/// 예배당 장마다 방송 장을 붙인다. 보통은 그 예배당 장의 글이 있는 방송 장 하나.
+/// 방송이 더 잘게 끊겨 어느 예배당 장에서도 안 나올 방송 장이 있으면, 그 예배당 장을 그만큼 되풀이해
+/// F6 이 방송 장을 먼저 하나씩 넘긴다 (예배당 화면은 그대로). 되풀이한 장에는 `sub`: [몇째, 모두]
+fn attach(main: Vec<Value>, over: &[Value]) -> Vec<Value> {
+    let theirs = positions(over);
+    let mine = positions(&main);
+    let first: Vec<usize> = mine.iter().map(|p| page_at(&theirs, *p)).collect();
+    let mut shows: Vec<Vec<usize>> = first.iter().map(|k| vec![*k]).collect();
+    for (k, pos) in theirs.iter().enumerate() {
+        if !first.contains(&k) {
+            if let Some(list) = shows.get_mut(page_at(&mine, *pos)) {
+                list.push(k);
             }
         }
     }
-    main
+    let mut out = vec![];
+    for (slide, mut list) in main.into_iter().zip(shows) {
+        list.sort_unstable();
+        let n = list.len();
+        for (i, k) in list.into_iter().enumerate() {
+            let mut s = slide.clone();
+            if let Some(o) = over.get(k) {
+                set_alt(&mut s, o.clone());
+            }
+            if n > 1 {
+                s["sub"] = json!([i + 1, n]);
+            }
+            out.push(s);
+        }
+    }
+    out
 }
 
 /// 큐시트에 보이는 절별 장 수: (절, 장 수, 첫 장 번호)
@@ -549,11 +583,35 @@ mod tests {
             assert_eq!(live.deck.index, i);
             let slide = &live.deck.slides[i];
             assert_eq!(c.output_payload("main")["slide"]["parts"], slide["parts"]);
+            assert!(c.output_payload("main")["slide"].get("alt").is_none() && c.output_payload("main")["slide"].get("sub").is_none());
             assert_eq!(c.output_payload("overlay")["slide"]["parts"], for_screen(slide, true)["parts"]);
         }
         c.step(-1);
         assert_eq!(c.pres.live.as_ref().unwrap().deck.index, n - 2);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// 방송이 예배당보다 잘게 끊기면: F6 은 방송 장을 먼저 하나씩, 예배당 화면은 그대로. 방송 글은 하나도 안 빠진다
+    #[test]
+    fn finer_broadcast_is_stepped_before_next_hall_page() {
+        let o = SplitOpts { mode: "auto".into(), count: 1, templates: vec![tpl(60, 160), tpl(100, 360)] };
+        let src: Vec<String> = passage()["verses"].as_array().unwrap().iter().flat_map(|v| v["text"].as_str().unwrap().split_whitespace().map(String::from).collect::<Vec<_>>()).collect();
+        for main in [0, 4] {
+            let s = json!({ "split": { "lines": { "main": main, "overlay": 1 } } });
+            let v = bible_slides(&s, &passage(), &o);
+            let over = paged(&passage(), &o, &o.templates[1], 1, true, &[], true);
+            let mut seen: Vec<Value> = vec![];
+            for slide in &v {
+                let shown = payload(slide, true)["parts"].clone();
+                if seen.last() != Some(&shown) {
+                    seen.push(shown);
+                }
+            }
+            assert_eq!(seen, over.iter().map(|s| s["parts"].clone()).collect::<Vec<_>>(), "방송 장이 차례대로 모두 나와야 함");
+            let mut hall: Vec<Value> = v.iter().map(|s| payload(s, false)).collect();
+            assert!(hall.len() > { hall.dedup(); hall.len() }, "같은 예배당 장이 이어져야 함");
+            assert_eq!(hall.iter().flat_map(|s| s["parts"].as_array().unwrap().clone()).flat_map(|p| p["text"].as_str().unwrap().split_whitespace().map(String::from).collect::<Vec<_>>()).collect::<Vec<_>>(), src);
+        }
     }
 
     #[test]

@@ -81,7 +81,7 @@ impl App {
                 ui.checkbox(&mut keep, tr("마지막 장 한 줄만 남지 않게"));
             });
             row(ui, "", &mut |ui| {
-                ui.label(rich(tr("F5 · F6 은 예배당 장을 넘깁니다."), 11.0, Weight::Regular, p.muted));
+                ui.label(rich(tr("F5 · F6 은 예배당 장 기준. 방송이 더 잘게 끊기면 방송 장부터 넘깁니다."), 11.0, Weight::Regular, p.muted));
             });
         }
         let mut edit = false;
