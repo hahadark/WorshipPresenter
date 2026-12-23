@@ -473,6 +473,8 @@ pub fn whole_page(steps: &[Value], k: usize) -> Value {
 struct Spots {
     /// 장마다 첫 낱말: (몇째 절, 그 절의 몇째 낱말)
     first: Vec<(usize, usize)>,
+    /// 장마다 첫 조각의 낱말 수
+    lead: Vec<usize>,
     /// 장마다 글자 수 (빈칸 빼고)
     chars: Vec<usize>,
     /// 절마다 낱말 수
@@ -481,28 +483,33 @@ struct Spots {
 
 impl Spots {
     fn of(pages: &[Value]) -> Spots {
-        let mut s = Spots { first: vec![], chars: vec![], words: vec![] };
+        let mut s = Spots { first: vec![], lead: vec![], chars: vec![], words: vec![] };
         for page in pages {
-            let (mut first, mut chars) = (None, 0);
+            let (mut first, mut lead, mut chars) = (None, 0, 0);
             for p in parts(page) {
                 // 나뉜 절의 둘째 조각부터는 같은 절이 이어진다
                 if s.words.is_empty() || p["partIndex"].as_u64().unwrap_or(1) <= 1 {
                     s.words.push(0);
                 }
                 let v = s.words.len() - 1;
-                first.get_or_insert((v, s.words[v]));
                 let text = p["text"].as_str().unwrap_or("");
-                s.words[v] += text.split_whitespace().count();
+                let n = text.split_whitespace().count();
+                if first.is_none() {
+                    (first, lead) = (Some((v, s.words[v])), n);
+                }
+                s.words[v] += n;
                 chars += text.chars().filter(|c| !c.is_whitespace()).count();
             }
             s.first.push(first.unwrap_or((s.words.len(), 0)));
+            s.lead.push(lead);
             s.chars.push(chars);
         }
         s
     }
 }
 
-/// 두 화면의 끊는 곳이 낱말 하나 안쪽으로 붙어 있으면 같은 곳으로 본다 (낱말 하나 때문에 F6 을 한 번 더 누르지 않게)
+/// 두 화면의 끊는 곳이 낱말 하나 안쪽으로 붙어 있으면 같은 곳으로 본다 (낱말 하나 때문에 F6 을 한 번 더 누르지 않게).
+/// 네 낱말이 안 되는 짧은 장은 그 낱말도 중요하므로 빼지 않는다
 const NEAR: f32 = 1.0;
 
 /// 예배당 장마다, 그 장이 떠 있는 동안 차례로 보일 방송 장 번호들.
@@ -527,7 +534,7 @@ fn match_pages(hall: &[Value], over: &[Value]) -> Vec<Vec<usize>> {
     let theirs: Vec<f32> = o.first.iter().map(|x| scale(&o.words, *x)).collect();
     let mut shows: Vec<Vec<usize>> = (0..mine.len())
         .map(|i| {
-            let first = theirs.iter().rposition(|b| *b <= mine[i] + NEAR).unwrap_or(0);
+            let first = theirs.iter().rposition(|b| *b <= mine[i] + if h.lead[i] < 4 { 0.0 } else { NEAR }).unwrap_or(0);
             let end = mine.get(i + 1).copied().unwrap_or(f32::INFINITY);
             let last = theirs.iter().rposition(|b| *b < end - NEAR).unwrap_or(0).max(first);
             let room = o.chars[first..=last].iter().max().copied().unwrap_or(0);
@@ -789,6 +796,7 @@ mod tests {
         assert_eq!(m(&[0, 20], &[0, 19], 40), [[0], [1]], "낱말 하나 차이는 같은 곳");
         assert_eq!(m(&[0, 20], &[0, 21], 40), [[0], [1]], "낱말 하나 차이는 같은 곳");
         assert_eq!(m(&[0], &[0, 1, 2], 20), [[0, 1, 2]], "낱말 하나짜리 장도 빠지지 않는다");
+        assert_eq!(m(&[0, 10, 11], &[0, 11], 20), [[0], [0], [1]], "낱말 하나짜리 예배당 장이 떠 있을 때 방송이 앞서가지 않는다");
         // 어떻게 끊겨도: 방송 장이 차례대로 모두 나오고 되돌아가지 않는다
         for (a, b) in [(7, 5), (5, 7), (3, 8), (8, 3), (4, 6), (6, 4), (9, 2)] {
             let (h, o): (Vec<usize>, Vec<usize>) = ((0..61).step_by(a).collect(), (0..61).step_by(b).collect());
@@ -971,9 +979,11 @@ mod tests {
         c.rebuild_decks();
         let l = c.pres.live.as_ref().unwrap().deck.clone();
         assert!(words(&[reading(&l.slides[l.index]).clone()], false).iter().any(|w| w == "없으리라"), "마지막 글을 보던 자리: {}", l.slides[l.index]);
+        let first = words(&[reading(&l.slides[l.index]).clone()], false)[0].clone();
         c.settings.update(|d| d["split"]["lines"] = json!({ "main": 1, "overlay": 0 }));
         c.rebuild_decks();
-        assert_eq!(index(&c), n - 1);
+        let l = c.pres.live.as_ref().unwrap().deck.clone();
+        assert!(words(&l.slides[l.index..=l.index], false).contains(&first), "{first}: {}", l.slides[l.index]);
         // 노래: 셋째 장을 보던 중 디자인을 바꿔도 셋째 장
         crate::trigger::send_cue_item(&mut c, 1).unwrap();
         c.goto_live(2);
