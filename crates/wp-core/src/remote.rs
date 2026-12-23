@@ -108,12 +108,21 @@ pub fn slide_text(sl: &Value) -> String {
     }
 }
 
+/// 리모컨의 '지금' · '다음' 글. 방송 장부터 넘기는 중이면 지금 읽는 방송 장 ('방송 2/3 · 능력이나 …')
+fn step_text(sl: &Value, whole: bool) -> String {
+    match crate::reflow::sub_label(sl).filter(|_| !whole) {
+        Some(l) => format!("{l} · {}", slide_text(crate::reflow::reading(sl))),
+        None => slide_text(sl),
+    }
+}
+
 /// 리모컨이 보는 상태 (stateFor)
 pub fn state_for(core: &Core) -> Value {
     let live = core.pres.live_state();
     let p = &live["passage"];
     let title = if p["cueIndex"].as_i64().unwrap_or(-1) >= 0 && p["itemTitle"].as_str().is_some_and(|x| !x.is_empty()) { p["itemTitle"].clone() } else { p["title"].clone() };
     let sl = &live["slide"];
+    let next = core.pres.live.as_ref().and_then(|l| l.deck.slides.get(l.deck.stepped(1, core.obs_full)?)).unwrap_or(&Value::Null); // F6 을 누르면 나올 것
     let image = if (sl["kind"] == "image" || sl["kind"] == "score") && sl["image"].as_str().is_some_and(|x| !x.is_empty()) { sl["image"].clone() } else { json!("") };
     let labels: Vec<String> = live["slides"].as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or("").strip_prefix('¶').unwrap_or("").to_string()).collect();
     let s = core.settings.get();
@@ -124,9 +133,9 @@ pub fn state_for(core: &Core) -> Value {
     json!({
         "live": {
             "has": live["hasLive"], "visible": live["visible"], "index": live["index"], "count": live["count"],
-            "title": if title.is_null() { json!("") } else { title }, "text": slide_text(sl), "next": slide_text(&live["nextSlide"]),
+            "title": if title.is_null() { json!("") } else { title }, "text": step_text(sl, core.obs_full), "next": step_text(next, core.obs_full),
             "image": image, "labels": labels, "cueIndex": p["cueIndex"].as_i64().unwrap_or(-1),
-            "kind": kind(sl), "nextKind": kind(&live["nextSlide"]), "cueId": p["cueId"].as_str().unwrap_or(""), "nextItem": next_item_title(core, p),
+            "kind": kind(sl), "nextKind": kind(next), "cueId": p["cueId"].as_str().unwrap_or(""), "nextItem": next_item_title(core, p),
         },
         "cue": core.cue.as_ref().map(|c| json!({ "id": c.id, "name": c.name, "items": c.items.iter().map(|it| json!({ "title": it["title"], "type": it["type"], "note": it["note"].as_str().unwrap_or("").chars().take(80).collect::<String>() })).collect::<Vec<_>>() })),
         "app": { "lang": if s["uiLang"] == "en" { "en" } else { "ko" }, "version": env!("CARGO_PKG_VERSION") },

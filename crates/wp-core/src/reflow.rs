@@ -377,14 +377,17 @@ fn parts(page: &Value) -> impl Iterator<Item = &Value> {
     page["parts"].as_array().into_iter().flatten()
 }
 
-/// 성경 본문 → 넘길 장들 (꾸미기 없는 본문)
-pub fn bible_slides(settings: &Value, passage: &Value, opts: &SplitOpts) -> Vec<Value> {
-    spread(bible_pages(settings, passage, opts))
+/// 성경 본문 → 넘기는 걸음들. `opts` 의 템플릿은 [예배당, 방송]. 큐시트 순서면 꾸미기 · 건너뛰기를 예배당 장에 한다
+pub fn bible_slides(settings: &Value, passage: &Value, opts: &SplitOpts, item: Option<&Value>) -> Vec<Value> {
+    let pages = bible_pages(settings, passage, opts);
+    spread(match item {
+        Some(it) => crate::slideedit::decorate(it, pages, false),
+        None => pages,
+    })
 }
 
-/// 성경 본문 → 예배당 장. 방송이 다르면 그 장이 떠 있는 동안 보일 방송 장들을 `over` 에 담는다.
-/// 순서의 꾸미기(slideedit::decorate)는 여기에 하고, 그다음 `spread` 로 편다. `opts` 는 [예배당, 방송] 템플릿
-pub fn bible_pages(settings: &Value, passage: &Value, opts: &SplitOpts) -> Vec<Value> {
+/// 성경 본문 → 예배당 장. 방송이 다르면 그 장이 떠 있는 동안 보일 방송 장들을 `over` 에 담는다
+fn bible_pages(settings: &Value, passage: &Value, opts: &SplitOpts) -> Vec<Value> {
     let (main_n, over_n) = lines(settings);
     let rules = active(settings);
     if main_n == 0 && over_n == 0 && rules.is_empty() {
@@ -449,6 +452,21 @@ pub fn spread(pages: Vec<Value>) -> Vec<Value> {
         }
     }
     out
+}
+
+/// `spread` 의 반대: k 번째 걸음이 든 예배당 장 하나 (방송 장들은 다시 `over` 에). 바구니에 한 장만 담을 때
+pub fn whole_page(steps: &[Value], k: usize) -> Value {
+    let Some(step) = steps.get(k) else { return Value::Null };
+    let mut page = step.clone();
+    let Some(n) = step["sub"][1].as_u64() else { return page };
+    let from = k + 1 - step["sub"][0].as_u64().unwrap_or(1).min(k as u64 + 1) as usize;
+    let over: Vec<Value> = steps[from..].iter().take(n as usize).map(|s| for_screen(s, true)).map(|s| json!({ "ref": s["ref"], "parts": s["parts"] })).collect();
+    if let Some(o) = page.as_object_mut() {
+        o.remove("alt");
+        o.remove("sub");
+        o.insert("over".into(), json!(over));
+    }
+    page
 }
 
 /// 장들을 본문 위에 늘어놓은 자리
@@ -582,26 +600,84 @@ fn places(steps: &[Value]) -> Vec<Option<((i64, i64), f32)>> {
     steps.iter().enumerate().map(|(i, s)| if repeat(s) { over[i] } else { hall[i] }).collect()
 }
 
-/// 장을 다시 나눈 뒤: 읽던 글이 있는 새 자리
-pub fn same_place(old: &[Value], index: usize, new: &[Value]) -> usize {
-    let Some((verse, at)) = places(old).get(index).copied().flatten() else { return index.min(new.len().saturating_sub(1)) };
-    let best = places(new).iter().rposition(|x| x.is_some_and(|(v, a)| v == verse && a <= at + 0.04));
-    best.unwrap_or_else(|| slides::index_of_verse(new, verse.0, verse.1))
+/// 장을 다시 나눈 뒤: 보던 글이 있는 새 자리 (글이 없는 장이면 없음). 가사는 모두 0장 0절이라 노래 전체에서의 자리로 찾는다
+pub fn same_place(old: &[Value], index: usize, new: &[Value]) -> Option<usize> {
+    let (a, b) = (places(old), places(new));
+    let (verse, at) = a.get(index).copied().flatten()?;
+    // 나눔이 그대로면 (모양 · 낱말만 바뀐 때) 같은 번호
+    if a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.map(|x| x.0) == y.map(|y| y.0)) {
+        return Some(index);
+    }
+    let near = b.iter().rposition(|x| x.is_some_and(|(v, p)| v == verse && p <= at + 0.01));
+    Some(near.unwrap_or_else(|| slides::index_of_verse(new, verse.0, verse.1)))
 }
 
-/// 큐시트에 보이는 절별 장 수: (절, 장 수, 첫 장 번호)
-pub fn verse_pages(pages: &[Value]) -> Vec<(i64, usize, usize)> {
-    let mut out: Vec<((i64, i64), usize, usize)> = vec![];
+/// 큐시트에 보이는 절별 장: (절, 그 절을 읽는 장 번호들)
+pub fn verse_pages(pages: &[Value]) -> Vec<(i64, Vec<usize>)> {
+    let mut out: Vec<((i64, i64), Vec<usize>)> = vec![];
     for (i, s) in pages.iter().enumerate() {
         for p in parts(reading(s)) {
             let k = verse_key(p);
             match out.iter_mut().find(|x| x.0 == k) {
-                Some(x) => x.1 += 1,
-                None => out.push((k, 1, i)),
+                Some(x) => x.1.push(i),
+                None => out.push((k, vec![i])),
             }
         }
     }
-    out.into_iter().map(|(k, n, i)| (k.1, n, i)).collect()
+    out.into_iter().map(|(k, v)| (k.1, v)).collect()
+}
+
+impl crate::core::Core {
+    /// 분할 · 글꼴 · 단어 규칙이 바뀐 뒤: 다시 송출하지 않고 미리보기와 송출 묶음의 장만 새로 나눈다. 보던 글이 있는 장에 그대로 선다
+    pub fn rebuild_decks(&mut self) {
+        if let Some(d) = self.pres.preview.clone().and_then(|d| self.rebuilt(&d)) {
+            self.pres.preview = Some(d);
+        }
+        if let Some(d) = self.pres.live.as_ref().map(|l| l.deck.clone()).and_then(|d| self.rebuilt(&d)) {
+            if let Some(l) = &mut self.pres.live {
+                l.deck = d;
+            }
+        }
+        self.emit(crate::core::Ev::Live);
+        self.emit(crate::core::Ev::Ui);
+    }
+
+    /// 묶음 하나를 새로 나눈다. 열린 큐시트의 그 자리에 같은 순서가 없으면 (다른 큐시트의 것 · 옮긴 것) 나가 있는 대로 둔다
+    fn rebuilt(&mut self, deck: &crate::presentation::Deck) -> Option<crate::presentation::Deck> {
+        let meta = &deck.passage;
+        let ty = meta["itemType"].as_str()?;
+        let item = match meta["cueId"].as_str().filter(|x| !x.is_empty()) {
+            Some(id) => {
+                let i = meta["cueIndex"].as_u64()? as usize;
+                let it = self.cue.as_ref().filter(|q| q.id == id)?.items.get(i)?;
+                let same = it["type"] == ty && it["title"] == meta["itemTitle"] && (ty != "bible" || it["ref"] == meta["query"]);
+                Some((i, same.then(|| it.clone())?))
+            }
+            None => None,
+        };
+        let slides = match (ty, meta["basket"]["tile"].as_str(), item) {
+            // 바구니에서 띄운 본문: 그 칸대로 (한 장만 담은 칸은 담은 그대로)
+            ("bible", Some(tile), None) => self.basket_deck(tile).ok()?.slides,
+            ("bible", _, item) => {
+                let it = item.as_ref().map(|x| &x.1);
+                let r = self.store.resolve_reference(meta["versionId"].as_str().unwrap_or(""), meta["query"].as_str().unwrap_or(""));
+                if r["ok"] != true {
+                    return None;
+                }
+                let p = crate::flow::with_parallel(self, r["passage"].clone());
+                bible_slides(self.settings.get(), &p, &self.split_opts(it), it)
+            }
+            ("song" | "text" | "hymn" | "title", _, Some((i, _))) => self.item_deck(i).ok()?.slides,
+            _ => return None,
+        };
+        if slides.is_empty() {
+            return None;
+        }
+        // 그림 악보처럼 글이 없는 장은 편집 열쇠로 찾는다
+        let key = deck.slides.get(deck.index).map(|s| s["ekey"].clone()).filter(|k| k.is_string());
+        let index = same_place(&deck.slides, deck.index, &slides).or_else(|| slides.iter().position(|s| key.as_ref() == Some(&s["ekey"]))).unwrap_or(deck.index).min(slides.len() - 1);
+        Some(crate::presentation::Deck { passage: meta.clone(), slides, index })
+    }
 }
 
 #[cfg(test)]
@@ -630,7 +706,7 @@ mod tests {
     #[test]
     fn off_is_unchanged() {
         let s = json!({ "split": { "mode": "auto" } });
-        assert_eq!(bible_slides(&s, &passage(), &opts()), slides::build_bible(&passage(), &opts()));
+        assert_eq!(bible_slides(&s, &passage(), &opts(), None), slides::build_bible(&passage(), &opts()));
     }
 
     #[test]
@@ -638,7 +714,7 @@ mod tests {
         let src: Vec<String> = passage()["verses"].as_array().unwrap().iter().flat_map(|v| v["text"].as_str().unwrap().split_whitespace().map(String::from).collect::<Vec<_>>()).collect();
         for n in 1..=4 {
             let s = json!({ "split": { "lines": { "main": n } } });
-            let v = bible_slides(&s, &passage(), &opts());
+            let v = bible_slides(&s, &passage(), &opts(), None);
             assert_eq!(words(&v, false), src, "{n}줄: 글이 빠지거나 낱말이 잘리면 안 됨");
             let t = tpl(100, 360);
             for slide in &v {
@@ -648,12 +724,12 @@ mod tests {
                 assert_eq!(parts.len(), 1, "자동 분할에서는 절마다 따로");
             }
         }
-        let two = bible_slides(&json!({ "split": { "lines": { "main": 2 } } }), &passage(), &opts());
-        let four = bible_slides(&json!({ "split": { "lines": { "main": 4 } } }), &passage(), &opts());
+        let two = bible_slides(&json!({ "split": { "lines": { "main": 2 } } }), &passage(), &opts(), None);
+        let four = bible_slides(&json!({ "split": { "lines": { "main": 4 } } }), &passage(), &opts(), None);
         assert!(two.len() > four.len());
         let counts = verse_pages(&two);
         assert_eq!(counts.iter().map(|x| x.0).collect::<Vec<_>>(), [38, 39]);
-        assert_eq!(counts.iter().map(|x| x.1).sum::<usize>(), two.len());
+        assert_eq!(counts.into_iter().flat_map(|x| x.1).collect::<Vec<_>>(), (0..two.len()).collect::<Vec<_>>());
     }
 
     #[test]
@@ -662,7 +738,7 @@ mod tests {
         let mut o = opts();
         o.mode = "count".into();
         o.count = 2;
-        let v = bible_slides(&s, &passage(), &o);
+        let v = bible_slides(&s, &passage(), &o, None);
         assert!(v.len() > 1, "두 절 묶음이 두 줄을 넘으면 다시 끊는다");
         assert!(v.iter().any(|s| s["parts"].as_array().unwrap().len() == 2), "묶음 안에서는 절이 이어진다");
     }
@@ -679,8 +755,8 @@ mod tests {
     #[test]
     fn broadcast_follows_hall_pages() {
         let s = json!({ "split": { "lines": { "main": 1, "overlay": 4 } } });
-        let hall = bible_slides(&json!({ "split": { "lines": { "main": 1 } } }), &passage(), &opts());
-        let v = bible_slides(&s, &passage(), &opts());
+        let hall = bible_slides(&json!({ "split": { "lines": { "main": 1 } } }), &passage(), &opts(), None);
+        let v = bible_slides(&s, &passage(), &opts(), None);
         assert_eq!(v.len(), hall.len());
         for slide in &v {
             let mine = slide["parts"][0]["text"].as_str().unwrap().split_whitespace().next().unwrap();
@@ -689,53 +765,228 @@ mod tests {
         }
     }
 
-    /// 송출: F6 · F5 는 예배당 장 하나씩, 방송 출력은 그 장의 방송 장, 원문은 그대로
-    #[test]
-    fn f6_steps_hall_pages_and_overlay_payload_follows() {
-        let dir = std::env::temp_dir().join(format!("wp-reflow-{}", crate::util::short_id("t")));
-        std::fs::create_dir_all(&dir).unwrap();
-        rusqlite::Connection::open(dir.join("bible.db")).unwrap();
-        let mut c = crate::core::Core::open(dir.clone(), std::path::PathBuf::from("."), None).unwrap();
-        c.settings.update(|d| d["split"]["lines"] = json!({ "main": 1, "overlay": 4 }));
-        c.preview_passage(&passage(), "롬8:38-39", None);
-        c.send_preview();
-        let n = c.pres.live.as_ref().unwrap().deck.slides.len();
-        assert!(n > 2);
-        for i in 1..n {
-            c.step(1);
-            let live = c.pres.live.as_ref().unwrap();
-            assert_eq!(live.deck.index, i);
-            let slide = &live.deck.slides[i];
-            assert_eq!(c.output_payload("main")["slide"]["parts"], slide["parts"]);
-            assert!(c.output_payload("main")["slide"].get("alt").is_none() && c.output_payload("main")["slide"].get("sub").is_none());
-            assert_eq!(c.output_payload("overlay")["slide"]["parts"], for_screen(slide, true)["parts"]);
-        }
-        c.step(-1);
-        assert_eq!(c.pres.live.as_ref().unwrap().deck.index, n - 2);
-        let _ = std::fs::remove_dir_all(dir);
+    /// 낱말 범위로 만든 장들 (한 절, 낱말마다 두 글자)
+    fn pages(total: usize, starts: &[usize]) -> Vec<Value> {
+        let n = starts.len();
+        (0..n)
+            .map(|i| {
+                let to = starts.get(i + 1).copied().unwrap_or(total);
+                let text = (starts[i]..to).map(|k| format!("{:02}", k % 100)).collect::<Vec<_>>().join(" ");
+                json!({ "kind": "bible", "ref": "시 1:1", "parts": [{ "chapter": 1, "verse": 1, "text": text, "partIndex": i + 1, "partCount": n }] })
+            })
+            .collect()
     }
 
-    /// 방송이 예배당보다 잘게 끊기면: F6 은 방송 장을 먼저 하나씩, 예배당 화면은 그대로. 방송 글은 하나도 안 빠진다
+    /// 예배당 장마다 보일 방송 장: 끊는 곳이 어긋나도 방송 글은 하나도 안 빠지고, 예배당 글이 방송에 다 나온 뒤에 예배당이 넘어간다
+    #[test]
+    fn which_broadcast_pages_show_on_each_hall_page() {
+        let m = |hall: &[usize], over: &[usize], n: usize| match_pages(&pages(n, hall), &pages(n, over));
+        assert_eq!(m(&[0, 10], &[0, 10], 20), [[0], [1]], "똑같이 끊기면 한 장씩");
+        assert_eq!(m(&[0], &[0, 6, 12], 18), [[0, 1, 2]], "예배당 한 장 = 방송 세 장");
+        assert_eq!(m(&[0, 10, 20], &[0], 30), [[0], [0], [0]], "방송이 덜 끊기면 예배당 장만 넘어간다");
+        assert_eq!(m(&[0, 72], &[0, 48, 96], 120), [[0, 1], [1, 2]], "걸친 방송 장은 다음 예배당 장에서 이어 보인다");
+        assert_eq!(m(&[0, 10, 20, 30, 40], &[0, 42], 50), [vec![0], vec![0], vec![0], vec![0], vec![0, 1]], "끝에 남은 방송 장도 나온다");
+        assert_eq!(m(&[0, 20], &[0, 19], 40), [[0], [1]], "낱말 하나 차이는 같은 곳");
+        assert_eq!(m(&[0, 20], &[0, 21], 40), [[0], [1]], "낱말 하나 차이는 같은 곳");
+        assert_eq!(m(&[0], &[0, 1, 2], 20), [[0, 1, 2]], "낱말 하나짜리 장도 빠지지 않는다");
+        // 어떻게 끊겨도: 방송 장이 차례대로 모두 나오고 되돌아가지 않는다
+        for (a, b) in [(7, 5), (5, 7), (3, 8), (8, 3), (4, 6), (6, 4), (9, 2)] {
+            let (h, o): (Vec<usize>, Vec<usize>) = ((0..61).step_by(a).collect(), (0..61).step_by(b).collect());
+            let shows = m(&h, &o, 61);
+            let mut flat = shows.concat();
+            assert!(flat.windows(2).all(|w| w[0] <= w[1]), "{a}:{b} 되돌아감 {shows:?}");
+            flat.dedup();
+            assert_eq!(flat, (0..o.len()).collect::<Vec<_>>(), "{a}:{b} 빠진 방송 장 {shows:?}");
+        }
+    }
+
+    /// 방송이 예배당보다 잘게 끊기면 방송 장이 모두 차례로 나오고, 그동안 예배당 장은 그대로다
     #[test]
     fn finer_broadcast_is_stepped_before_next_hall_page() {
         let o = SplitOpts { mode: "auto".into(), count: 1, templates: vec![tpl(60, 160), tpl(100, 360)] };
         let src: Vec<String> = passage()["verses"].as_array().unwrap().iter().flat_map(|v| v["text"].as_str().unwrap().split_whitespace().map(String::from).collect::<Vec<_>>()).collect();
         for main in [0, 4] {
-            let s = json!({ "split": { "lines": { "main": main, "overlay": 1 } } });
-            let v = bible_slides(&s, &passage(), &o);
+            let v = bible_slides(&json!({ "split": { "lines": { "main": main, "overlay": 1 } } }), &passage(), &o, None);
             let over = paged(&passage(), &o, &o.templates[1], 1, true, &[], true);
-            let mut seen: Vec<Value> = vec![];
-            for slide in &v {
-                let shown = payload(slide, true)["parts"].clone();
-                if seen.last() != Some(&shown) {
-                    seen.push(shown);
-                }
-            }
+            let mut seen: Vec<Value> = v.iter().map(|s| payload(s, true)["parts"].clone()).collect();
+            seen.dedup();
             assert_eq!(seen, over.iter().map(|s| s["parts"].clone()).collect::<Vec<_>>(), "방송 장이 차례대로 모두 나와야 함");
-            let mut hall: Vec<Value> = v.iter().map(|s| payload(s, false)).collect();
-            assert!(hall.len() > { hall.dedup(); hall.len() }, "같은 예배당 장이 이어져야 함");
-            assert_eq!(hall.iter().flat_map(|s| s["parts"].as_array().unwrap().clone()).flat_map(|p| p["text"].as_str().unwrap().split_whitespace().map(String::from).collect::<Vec<_>>()).collect::<Vec<_>>(), src);
+            let hall: Vec<Value> = v.iter().filter(|s| !repeat(s)).map(|s| payload(s, false)).collect();
+            assert!(v.len() > hall.len());
+            assert_eq!(words(&hall, false), src, "예배당 글도 그대로");
+            for (i, s) in v.iter().enumerate().filter(|x| repeat(x.1)) {
+                assert_eq!(payload(s, false), payload(&v[i - 1], false), "방송 장만 넘어가는 걸음에서 예배당은 그대로");
+                assert_ne!(payload(s, true), payload(&v[i - 1], true));
+            }
+            // 절을 고르면 그 절을 읽는 방송 장으로
+            let k = slides::index_of_verse(&v, 8, 39);
+            assert!(words(&v[k..=k], true)[0].starts_with("높음이나"), "{:?}", v[k]);
+            assert_eq!(verse_pages(&v)[1].1[0], k);
         }
+    }
+
+    /// 로마서 두 절이 든 시험본. 예배당은 끊지 않고 방송은 한 줄씩
+    fn core(lines: Value) -> crate::core::Core {
+        let dir = std::env::temp_dir().join("wp-test-data").join(crate::util::short_id("reflow"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("bible.db"), b"").unwrap();
+        let mut c = crate::core::Core::open(dir.clone(), dir, None).unwrap();
+        let row = |v: &Value| crate::importer::Row { book: 45, chapter: 8, verse: v["verse"].as_i64().unwrap(), text: v["text"].as_str().unwrap().into() };
+        let data = crate::importer::Data { verses: passage()["verses"].as_array().unwrap().iter().map(row).collect(), ..Default::default() };
+        crate::importer::replace_version(&c.store.db, &json!({ "id": "t", "name": "시험본" }), &data).unwrap();
+        c.store.reload_structure().unwrap();
+        c.set_version("t");
+        c.settings.update(|d| d["split"]["lines"] = lines);
+        c
+    }
+    fn with_items(c: &mut crate::core::Core, items: Vec<Value>) {
+        c.cue = Some(crate::db::Cue { id: "A".into(), name: "A".into(), service_date: String::new(), start_time: String::new(), items, memo: String::new(), pinned: false, template: false });
+    }
+    fn index(c: &crate::core::Core) -> usize {
+        c.pres.live.as_ref().unwrap().deck.index
+    }
+    /// 지금 (예배당, 방송) 화면에 나가는 글
+    fn on_air(c: &crate::core::Core) -> (Value, Value) {
+        let g = |o: &str| {
+            let s = c.output_payload(o)["slide"].clone();
+            assert!(s.get("alt").is_none() && s.get("sub").is_none(), "넘기기용 칸은 출력에 보내지 않는다");
+            s
+        };
+        (g("main"), g("overlay"))
+    }
+
+    /// F6 = 방송 장부터 하나씩, 다 넘기면 다음 예배당 장. F5 는 그대로 거꾸로. 리모컨 · 외부 신호도 같다
+    #[test]
+    fn f6_f5_and_remote_step_broadcast_pages_first() {
+        let mut c = core(json!({ "main": 0, "overlay": 1 }));
+        with_items(&mut c, vec![json!({ "type": "bible", "title": "봉독", "ref": "롬 8:38-39" }), json!({ "type": "bible", "title": "말씀", "ref": "롬 8:39" })]);
+        crate::trigger::send_cue_item(&mut c, 0).unwrap();
+        let steps = c.pres.live.as_ref().unwrap().deck.slides.clone();
+        let n = steps.len();
+        assert!(steps.iter().filter(|s| repeat(s)).count() >= 2 && n > 3, "{n}");
+        let mut down = vec![on_air(&c)];
+        for i in 1..n {
+            c.step(1);
+            assert_eq!(index(&c), i);
+            down.push(on_air(&c));
+            assert_eq!(down[i].0 == down[i - 1].0, repeat(&steps[i]), "예배당은 방송 장이 끝나야 넘어간다");
+        }
+        // 방송에 두 절의 글이 하나도 빠지지 않고 나왔다
+        let mut over: Vec<Value> = down.iter().map(|x| x.1.clone()).collect();
+        over.dedup();
+        let src: Vec<String> = passage()["verses"].as_array().unwrap().iter().flat_map(|v| v["text"].as_str().unwrap().split_whitespace().map(String::from).collect::<Vec<_>>()).collect();
+        assert_eq!(words(&over, false), src);
+        // 끝에서 F6 = 다음 순서, 거기서 F5 = 앞 순서의 마지막 걸음
+        c.step(1);
+        assert_eq!((c.pres.live.as_ref().unwrap().deck.passage["cueIndex"].clone(), index(&c)), (json!(1), 0));
+        c.step(-1);
+        assert_eq!(on_air(&c), down[n - 1]);
+        for i in (0..n - 1).rev() {
+            c.step(-1);
+            assert_eq!(on_air(&c), down[i], "F5 는 F6 을 거꾸로");
+        }
+        // 휴대폰 리모컨 · 스트림덱: 같은 차례
+        for i in 1..n {
+            if i % 2 == 0 { crate::remote::act(&mut c, &json!({ "action": "next" })).unwrap(); } else { crate::trigger::run(&mut c, "next", &Default::default()).unwrap(); }
+            assert_eq!(on_air(&c), down[i]);
+        }
+        crate::remote::act(&mut c, &json!({ "action": "prev" })).unwrap();
+        assert_eq!(on_air(&c), down[n - 2]);
+        // 리모컨 글: 지금 읽는 방송 장과, 다음을 누르면 나올 방송 장
+        let r = crate::remote::state_for(&c)["live"].clone();
+        let say = |i: usize| format!("{} · {}", sub_label(&steps[i]).unwrap(), crate::remote::slide_text(for_screen(&steps[i], true)));
+        assert_eq!((r["text"].as_str().unwrap(), r["next"].as_str().unwrap()), (say(n - 2).as_str(), say(n - 1).as_str()));
+        // 무대 화면의 '다음' 은 다음 예배당 장
+        c.goto_live(0);
+        let next = (1..n).find(|i| !repeat(&steps[*i])).map(|i| payload(&steps[i], false)).unwrap_or(Value::Null);
+        assert_eq!(c.stage_payload()["nextSlide"], next);
+        // 'OBS 전체' 면 방송도 예배당 장: 바뀌는 것 없는 걸음을 건너뛴다
+        c.obs_full = true;
+        c.step(1);
+        let hall = (1..n).filter(|i| !repeat(&steps[*i])).collect::<Vec<_>>();
+        if let Some(i) = hall.first() {
+            assert_eq!(index(&c), *i);
+            c.step(-1);
+            assert_eq!(index(&c), 0);
+        } else {
+            assert_eq!(c.pres.live.as_ref().unwrap().deck.passage["cueIndex"], 1, "예배당 장이 하나뿐이면 바로 다음 순서");
+        }
+    }
+
+    /// 방송이 덜 끊긴 때: 예배당 장만 넘어가고 방송은 그 글이 있는 장
+    #[test]
+    fn coarser_broadcast_follows_hall_steps() {
+        let mut c = core(json!({ "main": 1, "overlay": 4 }));
+        c.preview_passage(&passage(), "롬8:38-39", None);
+        c.send_preview();
+        let steps = c.pres.live.as_ref().unwrap().deck.slides.clone();
+        assert!(steps.len() > 2 && !steps.iter().any(repeat));
+        for s in &steps[1..] {
+            c.step(1);
+            assert_eq!(on_air(&c), (payload(s, false), payload(s, true)));
+        }
+        c.step(-1);
+        assert_eq!(index(&c), steps.len() - 2);
+    }
+
+    /// 꾸미기 · 건너뛰기는 예배당 장에 하고 방송 장에도 들어간다. PPT 는 예배당 장마다 한 장, 바구니는 그 예배당 장 통째
+    #[test]
+    fn edits_export_and_basket_use_hall_pages() {
+        let mut c = core(json!({ "main": 0, "overlay": 1 }));
+        c.settings.update(|d| (d["split"]["mode"], d["split"]["count"]) = (json!("count"), json!(1)));
+        let it = json!({ "type": "bible", "title": "봉독", "ref": "롬 8:38-39", "edits": { "1": { "bg": "#112233", "main": { "bold": true } } } });
+        with_items(&mut c, vec![it.clone()]);
+        let d = c.item_deck(0).unwrap();
+        let hall: Vec<&Value> = d.slides.iter().filter(|s| !repeat(s)).collect();
+        assert!(hall.len() >= 2 && d.slides.len() > hall.len());
+        for s in &d.slides {
+            let on = s["ekey"] == "1";
+            assert_eq!((s["bg"] == "#112233", for_screen(s, true)["bg"] == "#112233"), (on, on), "{s}");
+            assert_eq!((s["edit"].is_object(), for_screen(s, true)["edit"].is_object()), (on, on));
+        }
+        assert_eq!(c.cue_pptx_plan().unwrap().slides.len(), hall.len());
+        // 방송 둘째 장에서 담아도 그 예배당 장의 방송 장이 모두 들어 있다
+        let k = d.slides.iter().position(repeat).unwrap();
+        let tile = c.basket_tile_of_slide(&d, k).unwrap();
+        let mine: Vec<Value> = c.basket_deck_of(&tile).unwrap().slides.iter().map(|s| for_screen(s, true)["parts"].clone()).collect();
+        assert_eq!(mine, d.slides.iter().filter(|s| s["ekey"] == d.slides[k]["ekey"]).map(|s| for_screen(s, true)["parts"].clone()).collect::<Vec<_>>());
+        // 첫 예배당 장을 건너뛰면 그 방송 장들도 빠진다
+        let mut skip = it;
+        skip["skip"] = json!([0]);
+        with_items(&mut c, vec![skip]);
+        let left = c.item_deck(0).unwrap().slides;
+        assert_eq!(left.len(), d.slides.iter().filter(|s| s["base"] != 0).count());
+    }
+
+    /// 줄 수 · 글자 크기를 바꾸면 보던 글이 있는 장에 그대로 (되풀이하는 후렴에서도 첫 장으로 돌아가지 않는다)
+    #[test]
+    fn resplit_keeps_the_place() {
+        let mut c = core(json!({ "main": 1, "overlay": 0 }));
+        let lyr = "[V1]\n첫 절 가사\n둘째 줄\n\n[C]\n후렴 가사\n\n[V2]\n둘째 절";
+        with_items(&mut c, vec![json!({ "type": "bible", "title": "봉독", "ref": "롬 8:38-39" }), json!({ "type": "song", "title": "찬양", "lyrics": lyr.replace("[C]", "[후렴]"), "order": "" })]);
+        crate::trigger::send_cue_item(&mut c, 0).unwrap();
+        let n = c.pres.live.as_ref().unwrap().deck.slides.len();
+        c.goto_live(n - 1);
+        c.settings.update(|d| d["split"]["lines"] = json!({ "main": 0, "overlay": 1 }));
+        c.rebuild_decks();
+        let l = c.pres.live.as_ref().unwrap().deck.clone();
+        assert!(words(&[reading(&l.slides[l.index]).clone()], false).iter().any(|w| w == "없으리라"), "마지막 글을 보던 자리: {}", l.slides[l.index]);
+        c.settings.update(|d| d["split"]["lines"] = json!({ "main": 1, "overlay": 0 }));
+        c.rebuild_decks();
+        assert_eq!(index(&c), n - 1);
+        // 노래: 셋째 장을 보던 중 디자인을 바꿔도 셋째 장
+        crate::trigger::send_cue_item(&mut c, 1).unwrap();
+        c.goto_live(2);
+        let id = c.template_for("main")["id"].clone();
+        c.settings.update(|d| d["templates"].as_array_mut().unwrap().iter_mut().find(|t| t["id"] == id).unwrap()["font"]["size"] = json!(90));
+        c.rebuild_decks();
+        let l = c.pres.live.as_ref().unwrap().deck.clone();
+        assert_eq!(words(&l.slides[l.index..=l.index], false), ["둘째", "절"]);
+        // 열린 큐시트의 그 자리가 다른 순서로 바뀌었으면 나가 있는 것을 그대로 둔다
+        c.cue.as_mut().unwrap().items.swap(0, 1);
+        c.settings.update(|d| d["split"]["lines"] = json!({ "main": 2, "overlay": 0 }));
+        c.rebuild_decks();
+        assert_eq!(c.pres.live.as_ref().unwrap().deck.slides, l.slides);
     }
 
     #[test]
@@ -750,7 +1001,7 @@ mod tests {
         store(&mut s, true, &[a.clone(), b, c, Rule::new()]);
         assert_eq!(stored(&s).1.len(), 3, "빈 규칙은 저장하지 않음");
         let p = passage();
-        let v = bible_slides(&s, &p, &opts());
+        let v = bible_slides(&s, &p, &opts(), None);
         assert!(v[0]["parts"][0]["text"].as_str().unwrap().starts_with("내가 믿노니 사망"));
         assert!(for_screen(&v[0], true)["parts"][0]["text"].as_str().unwrap().contains("죽음"));
         assert!(p["verses"][0]["text"].as_str().unwrap().contains("확신하노니"), "원문은 그대로");
@@ -762,7 +1013,7 @@ mod tests {
         assert!(import("{}").is_err() && import("가").is_err());
         // 끄면 그대로
         store(&mut s, false, &[a.clone()]);
-        assert_eq!(bible_slides(&s, &p, &opts()), slides::build_bible(&p, &opts()));
+        assert_eq!(bible_slides(&s, &p, &opts(), None), slides::build_bible(&p, &opts()));
         let m = preview_marks("내가 확신하노니 끝", &[a], Target::Bible, false);
         assert_eq!(m, [("내가 ".to_string(), false), ("믿노니".to_string(), true), (" 끝".to_string(), false)]);
     }

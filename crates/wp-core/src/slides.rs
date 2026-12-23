@@ -171,12 +171,10 @@ pub fn build_bible(passage: &Value, opts: &SplitOpts) -> Vec<Value> {
     slides
 }
 
-/// 해당 장·절이 들어 있는 첫 슬라이드
+/// 해당 장·절이 들어 있는 첫 슬라이드 (방송 장부터 넘기는 본문이면 그 절을 읽는 방송 장)
 pub fn index_of_verse(slides: &[Value], chapter: i64, verse: i64) -> usize {
-    slides
-        .iter()
-        .position(|s| s["parts"].as_array().is_some_and(|ps| ps.iter().any(|p| p["chapter"] == chapter && p["verse"] == verse)))
-        .unwrap_or(0)
+    let has = |s: &Value| s["parts"].as_array().is_some_and(|ps| ps.iter().any(|p| p["chapter"] == chapter && p["verse"] == verse));
+    slides.iter().position(|s| has(crate::reflow::reading(s))).or_else(|| slides.iter().position(has)).unwrap_or(0)
 }
 
 #[derive(Clone, Debug)]

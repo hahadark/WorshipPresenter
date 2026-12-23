@@ -126,7 +126,9 @@ pub(crate) fn editor_list(c: &mut wp_core::core::Core, i: usize) -> Result<Optio
         let orig = std::mem::replace(&mut c.cue.as_mut().unwrap().items[i], bare);
         let raw = c.item_deck(i);
         c.cue.as_mut().unwrap().items[i] = orig;
-        raw.map(|d2| se::decorate(&it, d2.slides, true)).unwrap_or(d.slides)
+        // 방송 장만 넘어가는 걸음은 같은 예배당 장이라 한 번만
+        let pages = |v: &[Value]| v.iter().filter(|s| !wp_core::reflow::repeat(s)).map(|s| wp_core::reflow::payload(s, false)).collect::<Vec<_>>();
+        raw.map(|d2| se::decorate(&it, pages(&d2.slides), true)).unwrap_or_else(|_| pages(&d.slides))
     } else {
         d.slides
     };

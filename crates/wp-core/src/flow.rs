@@ -90,8 +90,9 @@ pub fn tick(c: &mut Core, now: i64) {
         if !live_visible(c) {
             return;
         }
-        let Some((idx, n, lp)) = c.pres.live.as_ref().map(|l| (l.deck.index, l.deck.slides.len(), l.deck.passage["auto"]["loop"].as_bool().unwrap_or(false))) else { return };
-        if idx + 1 < n {
+        let whole = c.obs_full;
+        let Some((more, lp)) = c.pres.live.as_ref().map(|l| (l.deck.stepped(1, whole).is_some(), l.deck.passage["auto"]["loop"].as_bool().unwrap_or(false))) else { return };
+        if more {
             c.step(1);
         } else if lp {
             c.goto_live(0);
@@ -109,7 +110,7 @@ pub fn step(c: &mut Core, d: i64) {
         c.flow.auto_hid_at = None;
     }
     let same = c.preview_in_step_with_live();
-    match c.pres.move_by(d) {
+    match c.pres.move_by(d, c.obs_full) {
         Move::Ok => {
             if auto_hid {
                 c.pres.restore();
@@ -167,7 +168,7 @@ fn verse_slides(c: &mut Core, version: &str, book: i64, ch: i64, v: i64) -> Opti
     }
     let pass = with_parallel(c, r["passage"].clone());
     let opts = c.split_opts(None);
-    let sl = crate::reflow::bible_slides(c.settings.get(), &pass, &opts);
+    let sl = crate::reflow::bible_slides(c.settings.get(), &pass, &opts, None);
     Some((pass, sl))
 }
 

@@ -10,6 +10,20 @@ pub struct Deck {
     pub index: usize,
 }
 
+impl Deck {
+    /// d 걸음 옮긴 자리 (끝을 넘으면 없음). `whole` = 'OBS 전체': 방송도 예배당 장을 그대로 보이므로
+    /// 방송 장만 넘어가는 걸음(`reflow::repeat`)은 눌러도 바뀌는 것이 없다 → 건너뛴다
+    pub fn stepped(&self, d: i64, whole: bool) -> Option<usize> {
+        let n = self.slides.len();
+        if !whole {
+            return usize::try_from(self.index as i64 + d).ok().filter(|i| *i < n);
+        }
+        let new_page = |i: &usize| !self.slides.get(*i).is_some_and(crate::reflow::repeat);
+        let first = |i: usize| (0..=i).rev().find(new_page).unwrap_or(0); // 그 예배당 장의 첫 걸음
+        (0..d.abs()).try_fold(self.index, |i, _| if d > 0 { (i + 1..n).find(new_page) } else { first(i).checked_sub(1).map(first) })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Live {
     pub deck: Deck,
@@ -53,13 +67,10 @@ impl Presentation {
         true
     }
 
-    pub fn move_by(&mut self, d: i64) -> Move {
+    pub fn move_by(&mut self, d: i64, whole: bool) -> Move {
         let Some(l) = &mut self.live else { return Move::NoLive };
-        let next = l.deck.index as i64 + d;
-        if next < 0 || next >= l.deck.slides.len() as i64 {
-            return Move::Edge(if d > 0 { "end" } else { "start" });
-        }
-        l.deck.index = next as usize;
+        let Some(next) = l.deck.stepped(d, whole) else { return Move::Edge(if d > 0 { "end" } else { "start" }) };
+        l.deck.index = next;
         self.bump();
         Move::Ok
     }

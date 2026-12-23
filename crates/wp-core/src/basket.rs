@@ -571,7 +571,7 @@ impl Core {
             it["edits"] = Value::Object(edits);
         }
         // 담은 그대로의 모양 (원본을 고치거나 분할 설정이 바뀌어도 이 장이 나가게)
-        let mut frozen = sl.clone();
+        let mut frozen = crate::reflow::whole_page(&deck.slides, k);
         if let Some(o) = frozen.as_object_mut() {
             for k in ["src", "ekey", "base", "skipped", "xid", "countdown"] {
                 o.remove(k);

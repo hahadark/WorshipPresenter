@@ -359,7 +359,7 @@ impl Core {
             match self.item_deck(i) {
                 Ok(deck) => {
                     let before = p.slides.len();
-                    for s in &deck.slides {
+                    for s in deck.slides.iter().filter(|s| !crate::reflow::repeat(s)) {
                         match slide_plan(self, s) {
                             Some(x) => p.slides.push(x),
                             None => p.dropped += 1,

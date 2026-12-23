@@ -387,7 +387,7 @@ mod tests {
         assert_eq!(s["parts"], json!(["V1", "V2", "후렴", "V1", "V2", "후렴", "후렴", "후렴"]));
         let mut seen = vec![];
         for _ in 0..7 {
-            c.pres.move_by(1);
+            c.pres.move_by(1, false);
             let s = signal(&c).unwrap();
             seen.push((s["label"].as_str().unwrap().to_string(), s["part"].as_u64().unwrap()));
         }
@@ -436,7 +436,7 @@ mod tests {
         crate::trigger::send_cue_item(&mut c, 0).unwrap();
         let s = signal(&c).unwrap();
         assert_eq!(s["parts"], json!(["V1", "Chorus", "Chorus", "Tag"]));
-        c.pres.move_by(2);
+        c.pres.move_by(2, false);
         let s = signal(&c).unwrap();
         assert_eq!((s["label"].as_str().unwrap(), s["part"].as_u64().unwrap()), ("Chorus", 1));
     }

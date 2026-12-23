@@ -114,14 +114,14 @@ impl App {
             return;
         }
         let counts = reflow::verse_pages(&deck.slides);
-        if !counts.iter().any(|c| c.1 > 1) {
+        if !counts.iter().any(|c| c.1.len() > 1) {
             return;
         }
         let p = pal();
         let col = if live { p.live } else { p.next };
-        for (verse, n, first) in counts {
+        for (verse, at) in counts {
             let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::click());
-            let here = deck.index >= first && deck.index < first + n;
+            let (n, first, here) = (at.len(), at[0], at.contains(&deck.index));
             if resp.hovered() {
                 ui.painter().rect_filled(r, 0.0, p.hover);
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -130,9 +130,9 @@ impl App {
             widgets::text_at(ui, Pos2::new(r.left() + 58.0, y), egui::Align2::LEFT_CENTER, &tr_args("{1}절", &[&verse]), 11.5, Weight::Regular, if here { p.text } else { p.text2 });
             widgets::text_at(ui, Pos2::new(r.left() + 106.0, y), egui::Align2::LEFT_CENTER, &tr_args("{1}장", &[&n]), 11.0, Weight::Regular, p.muted);
             // 장마다 점 하나 (지금 장은 채움)
-            for k in 0..n.min(12) {
+            for (k, i) in at.iter().take(12).enumerate() {
                 let c = Pos2::new(r.right() - 14.0 - (n.min(12) - 1 - k) as f32 * 11.0, y);
-                if first + k == deck.index {
+                if *i == deck.index {
                     ui.painter().circle_filled(c, 4.0, col);
                 } else {
                     ui.painter().circle_stroke(c, 3.5, egui::Stroke::new(1.0, p.muted));

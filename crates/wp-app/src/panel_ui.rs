@@ -274,74 +274,9 @@ impl App {
     }
 
 
-    /// 재송출하지 않고 덱만 재계산한다. 열린 큐가 LIVE의 큐와 다르면 순서 번호를 재사용하지 않는다.
+    /// 재송출하지 않고 덱만 다시 나눈다 (보던 글이 있는 장 그대로)
     pub(crate) fn panel_rebuild(&mut self) {
-        let mut c = self.core.lock();
-        let rebuild = |c: &mut wp_core::core::Core, deck: &wp_core::presentation::Deck| {
-            let meta = &deck.passage;
-            let mut next = if meta["itemType"] == "bible" {
-                let version = meta["versionId"].as_str().unwrap_or("");
-                let query = meta["query"].as_str().unwrap_or("");
-                let r = c.store.resolve_reference(version, query);
-                if r["ok"] != true {
-                    return None;
-                }
-                let p = wp_core::flow::with_parallel(c, r["passage"].clone());
-                let item = c
-                    .cue
-                    .as_ref()
-                    .filter(|q| meta["cueId"] == q.id)
-                    .and_then(|q| q.items.get(meta["cueIndex"].as_u64()? as usize));
-                wp_core::presentation::Deck {
-                    passage: meta.clone(),
-                    slides: wp_core::reflow::bible_slides(c.settings.get(), &p, &c.split_opts(item)),
-                    index: deck.index,
-                }
-            } else if matches!(meta["itemType"].as_str(), Some("song" | "text" | "hymn" | "title")) {
-                let index = meta["cueIndex"].as_u64()? as usize;
-                let cue = c.cue.as_ref().filter(|q| meta["cueId"] == q.id)?;
-                if index >= cue.items.len() { return None; }
-                let mut rebuilt = c.item_deck(index).ok()?;
-                // 덱만 재구성한다. 재송출·사용 기록·자동 동작은 실행하지 않는다.
-                rebuilt.passage = meta.clone();
-                rebuilt.index = deck.index;
-                if let Some(key) = deck.slides.get(deck.index).and_then(|s| s["ekey"].as_str()) {
-                    if let Some(k) = rebuilt.slides.iter().position(|s| s["ekey"] == key) { rebuilt.index = k; }
-                }
-                rebuilt
-            } else {
-                return None;
-            };
-            // 현재 절을 유지하되 분할 결과가 짧아졌으면 끝으로 제한한다.
-            if let Some(slide) = deck.slides.get(deck.index) {
-                if let Some(part) = slide["parts"].as_array().and_then(|p| p.first()) {
-                    if let (Some(ch), Some(v)) = (part["chapter"].as_i64(), part["verse"].as_i64())
-                    {
-                        // 그 절의 첫 장에서, 보던 글이 있는 장까지
-                        let first = wp_core::slides::index_of_verse(&next.slides, ch, v);
-                        let old = wp_core::reflow::positions(&deck.slides);
-                        let new = wp_core::reflow::positions(&next.slides);
-                        let within = old.get(deck.index).map(|x| x.fract()).unwrap_or(0.0);
-                        next.index = match new.get(first) {
-                            Some(base) if within > 0.0 => wp_core::reflow::page_at(&new, base.floor() + within).max(first),
-                            _ => first,
-                        };
-                    }
-                }
-            }
-            next.index = next.index.min(next.slides.len().saturating_sub(1));
-            Some(next)
-        };
-        if let Some(d) = c.pres.preview.clone().and_then(|d| rebuild(&mut c, &d)) {
-            c.pres.preview = Some(d);
-        }
-        if let Some(d) = c.pres.live.clone().and_then(|l| rebuild(&mut c, &l.deck)) {
-            if let Some(l) = &mut c.pres.live {
-                l.deck = d;
-            }
-        }
-        c.emit(Ev::Live);
-        c.emit(Ev::Ui);
+        self.core.lock().rebuild_decks();
     }
 
     pub(crate) fn library_tabs_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {

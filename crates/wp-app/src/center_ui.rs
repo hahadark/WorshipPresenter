@@ -530,7 +530,8 @@ fn slide_label(s: &Value) -> String {
     if !l.is_empty() && !l.chars().all(|c| c.is_ascii_digit()) {
         l.to_string()
     } else if s["kind"] == "bible" || s["kind"].is_null() {
-        s["ref"].as_str().unwrap_or("").to_string()
+        let r = s["ref"].as_str().unwrap_or("").to_string();
+        wp_core::reflow::sub_label(s).map(|x| format!("{r} · {x}")).unwrap_or(r)
     } else {
         String::new()
     }
@@ -2261,7 +2262,7 @@ fn live_keys(l: Option<&Live>) -> Vec<(i64, i64, i64)> {
 /// 성경 순서의 슬라이드 → 절 목록 (나눈 긴 절은 다시 합친다): (열쇠, 장, 절, 글)
 fn bible_verses(d: &Deck) -> Vec<((i64, i64, i64), i64, i64, String)> {
     let mut out: Vec<((i64, i64, i64), i64, i64, String)> = vec![];
-    for s in &d.slides {
+    for s in d.slides.iter().filter(|s| !wp_core::reflow::repeat(s)) {
         for p in s["parts"].as_array().into_iter().flatten() {
             let (b, c, v) = (p["book"].as_i64().unwrap_or(0), p["chapter"].as_i64().unwrap_or(0), p["verse"].as_i64().unwrap_or(0));
             let t = p["text"].as_str().unwrap_or("");
@@ -2287,7 +2288,7 @@ fn all_line(ui: &mut egui::Ui, k: usize, s: &Value, pv: bool, live: bool, msel: 
     // 이름표 색이 있으면(--gc) 이름을 그 색 600 굵기로
     let gc = group_color(s);
     let lg = (!lab.is_empty()).then(|| ui.painter().layout_no_wrap(lab, theme::font(12.0, if gc.is_some() { Weight::SemiBold } else { Weight::Regular }), gc.unwrap_or(p.muted)));
-    let (icon, text) = slide_text(s);
+    let (icon, text) = slide_text(wp_core::reflow::reading(s));
     let x_text = 8.0 + 12.0 * 1.6 + 10.0 + lg.as_ref().map(|g| g.size().x + 10.0).unwrap_or(0.0) + if icon.is_some() { 20.0 } else { 0.0 };
     let mut tj = egui::text::LayoutJob::single_section(text, egui::TextFormat { font_id: theme::font(14.0, Weight::Regular), color: p.text, line_height: Some(14.0 * 1.4), ..Default::default() });
     tj.wrap.max_width = (w - x_text - 34.0).max(40.0);

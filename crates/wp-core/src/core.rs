@@ -398,11 +398,13 @@ impl Core {
 
     pub fn stage_payload(&self) -> Value {
         let live = self.pres.live_state();
+        // 무대 화면은 예배당 장 기준: '다음' 은 방송 장만 넘어가는 걸음을 건너뛴 그다음 예배당 장
+        let next = self.pres.live.as_ref().and_then(|l| l.deck.slides.get(l.deck.stepped(1, true)?)).map(|s| crate::reflow::payload(s, false));
         let p = &live["passage"];
         let title = if p["cueIndex"].as_i64().unwrap_or(-1) >= 0 && p["itemTitle"].as_str().is_some_and(|x| !x.is_empty()) { p["itemTitle"].clone() } else { p["title"].clone() };
         json!({
             "output": "stage", "version": live["version"], "hasLive": live["hasLive"], "visible": live["visible"],
-            "slide": live["slide"], "nextSlide": live["nextSlide"], "index": live["index"], "count": live["count"],
+            "slide": crate::reflow::payload(&live["slide"], false), "nextSlide": next, "index": live["index"], "count": live["count"],
             "title": title, "versionName": p["versionName"], "note": p["note"].as_str().unwrap_or(""),
             "timer": (self.b.stage.timer_json()), "message": (self.b.stage.message), "pin": (self.stage_pin_json()), // [트랙 B]
         })
@@ -453,7 +455,7 @@ impl Core {
     pub fn preview_passage(&mut self, passage: &Value, query: &str, start: Option<(i64, i64)>) {
         let opts = self.split_opts(None);
         let passage = &crate::flow::with_parallel(self, passage.clone()); // [트랙 C] 병행 번역
-        let slides = crate::reflow::bible_slides(self.settings.get(), passage, &opts);
+        let slides = crate::reflow::bible_slides(self.settings.get(), passage, &opts, None);
         let idx = start.map(|(c, v)| slides::index_of_verse(&slides, c, v)).unwrap_or(0);
         let p = self.passage_meta(passage, query, None);
         self.pres.set_preview(p, slides, idx);
@@ -469,7 +471,7 @@ impl Core {
         }
         let passage = crate::flow::with_parallel(self, r["passage"].clone());
         let opts = self.split_opts(None);
-        let slides = crate::reflow::bible_slides(self.settings.get(), &passage, &opts);
+        let slides = crate::reflow::bible_slides(self.settings.get(), &passage, &opts, None);
         let p = self.passage_meta(&passage, reference, None);
         self.pres.set_preview(p, slides, 0);
         self.pick.want = None;
@@ -550,7 +552,7 @@ impl Core {
             (None, None)
         };
         // 바구니에서 한 장만 담은 순서는 그 장 그대로 (내용을 고치면 고친 대로 — basket::frozen_slide)
-        let mut slides = if let Some(s) = crate::basket::frozen_slide(&it) { vec![s] } else if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else if ty == "bible" { crate::slideedit::decorate(&it, passage.as_ref().map(|p| crate::reflow::bible_slides(self.settings.get(), p, &opts)).unwrap_or_default(), false) } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
+        let mut slides = if let Some(s) = crate::basket::frozen_slide(&it) { crate::reflow::spread(vec![s]) } else if ty == "hymn" { crate::hymns::build_slides(self, &it, &opts)? } else if ty == "bible" { passage.as_ref().map(|p| crate::reflow::bible_slides(self.settings.get(), p, &opts, Some(&it))).unwrap_or_default() } else { crate::slideedit::decorate(&it, slides::build_item(&it, passage.as_ref(), &opts), false) }; // [트랙 A] · [트랙 C] 슬라이드 편집 꾸미기
         if ty != "bible" { crate::reflow::text_slides(self.settings.get(), ty, &mut slides); } // 단어 바꾸기
         crate::cuelink::apply_marks(&it, &mut slides); // 외부 큐 연동: 슬라이드 부분 표시 (V1 · C …)
         if slides.is_empty() && ty != "audio" { return Err(crate::i18n::tr("이 순서에 보일 슬라이드가 없습니다 (PPT 파일을 고르세요).").into()); } // [트랙 A]
@@ -816,7 +818,7 @@ impl Core {
     /// 미리보기가 송출을 따라가는 중인가: 송출과 같은 덱이고, 송출과 같은 장이거나 그 다음 장 (송출한 뒤 미리보기를 따로 옮기지 않음)
     pub(crate) fn preview_in_step_with_live(&self) -> bool {
         match (&self.pres.preview, &self.pres.live) {
-            (Some(p), Some(l)) => (p.index == l.deck.index || p.index == l.deck.index + 1) && p.slides.len() == l.deck.slides.len() && p.passage == l.deck.passage,
+            (Some(p), Some(l)) => (p.index == l.deck.index || p.index == l.deck.index + 1 || Some(p.index) == l.deck.stepped(1, self.obs_full)) && p.slides.len() == l.deck.slides.len() && p.passage == l.deck.passage,
             _ => false,
         }
     }
@@ -834,7 +836,7 @@ impl Core {
         let ahead = if self.direct_mode() { 0 } else { 1 };
         if let Some(l) = &self.pres.live {
             let mut d = l.deck.clone();
-            d.index = (d.index + ahead).min(d.slides.len().saturating_sub(1));
+            d.index = d.stepped(ahead, self.obs_full).unwrap_or(d.index);
             self.pres.preview = Some(d);
         }
     }

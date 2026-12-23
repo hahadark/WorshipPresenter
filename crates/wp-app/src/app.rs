@@ -606,9 +606,8 @@ impl App {
                 }
                 Act::PreviewStep(d) => {
                     use wp_core::i18n::tr;
-                    let Some((idx, n, ci, cid)) = c.pres.preview.as_ref().map(|p| (p.index as i64, p.slides.len() as i64, p.passage["cueIndex"].as_i64().unwrap_or(-1), p.passage["cueId"].as_str().unwrap_or("").to_string())) else { continue };
-                    let ni = idx + d;
-                    if ni >= 0 && ni < n { c.pick_preview_index(ni as usize); continue; }
+                    let Some((ci, cid)) = c.pres.preview.as_ref().map(|p| (p.passage["cueIndex"].as_i64().unwrap_or(-1), p.passage["cueId"].as_str().unwrap_or("").to_string())) else { continue };
+                    if let Some(k) = c.pres.preview.as_ref().and_then(|p| p.stepped(d, c.obs_full)) { c.pick_preview_index(k); continue; }
                     // 큐시트 순서의 끝: 설정 '순서 끝에서 다음 순서로'(cueAdvance)가 켜져 있으면 다음·이전 순서 미리보기 (뒤로 가면 마지막 장)
                     if ci < 0 || c.settings.get()["cueAdvance"] == json!(false) { continue; }
                     let Some(len) = c.cue.as_ref().filter(|q| q.id == cid).map(|q| q.items.len() as i64) else { continue };
@@ -1429,7 +1428,7 @@ impl App {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         if let Some(d) = deck {
                             let continuous = is_live && self.core.lock().settings.get()["navMode"] == "continuous";
-                            ui.add(egui::Label::new(next_hint(d, continuous)).truncate().selectable(false));
+                            ui.add(egui::Label::new(next_hint(d, continuous, s.obs_full)).truncate().selectable(false));
                         }
                     });
                 });
@@ -1470,7 +1469,7 @@ impl App {
                         for (k, sl) in d.slides.iter().enumerate() {
                             let label = chip_label(k, &slide_chip_text(sl));
                             let seen = wp_core::reflow::for_screen(sl, obs_like && !s.obs_full);
-                            let r = if strip { slide_tile(ui, &c, seen, tpl, &version, &label, k == d.index, k < d.index, is_live) } else { thumb_chip(ui, &label, k == d.index, is_live) }.on_hover_text(slide_snippet(sl));
+                            let r = if strip { slide_tile(ui, &c, seen, tpl, &version, &label, k == d.index, k < d.index, is_live) } else { thumb_chip(ui, &label, k == d.index, is_live) }.on_hover_text(slide_snippet(wp_core::reflow::reading(sl)));
                             if r.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand); }
                             widgets::mark(&format!("{fold_key}-chip-{k}"), r.rect);
                             // 마우스 올림 단추 (격자와 같은 규칙, 칩이 작아 칩 위에 띄운다)
@@ -1758,18 +1757,19 @@ fn strip_marks(t: &str) -> String {
 }
 
 /// '다음: <b>요한복음 3:17</b> 하나님이 …' (control.js pvNextHint · lvNextHint)
-fn next_hint(d: &Deck, continuous: bool) -> egui::text::LayoutJob {
+fn next_hint(d: &Deck, continuous: bool, whole: bool) -> egui::text::LayoutJob {
     use crate::theme::{font, pal, Weight};
     use wp_core::i18n::tr;
     let p = pal();
     let mut job = egui::text::LayoutJob::default();
     let fmt = |w: Weight, c: Color32| egui::TextFormat { font_id: font(12.0, w), color: c, valign: Align::Center, ..Default::default() };
-    match d.slides.get(d.index + 1) {
+    match d.stepped(1, whole).map(|i| &d.slides[i]) {
         Some(nx) => {
+            let step = wp_core::reflow::sub_label(nx).filter(|_| wp_core::reflow::repeat(nx)); // 예배당은 그대로, 방송 장만 넘어감
             // 표시창 '다음 순서' · 노랑 '다음' 뷰어와 헷갈리지 않게, 이 줄은 같은 순서 안의 이어지는 장
             job.append(&format!("{} ", tr("이어서:")), 0.0, fmt(Weight::Regular, p.muted));
-            job.append(nx["ref"].as_str().unwrap_or(""), 0.0, fmt(Weight::Bold, p.text2));
-            job.append(&format!(" {}", slide_snippet(nx)), 0.0, fmt(Weight::Regular, p.muted));
+            job.append(step.as_deref().or(nx["ref"].as_str()).unwrap_or(""), 0.0, fmt(Weight::Bold, p.text2));
+            job.append(&format!(" {}", slide_snippet(if whole { nx } else { wp_core::reflow::reading(nx) })), 0.0, fmt(Weight::Regular, p.muted));
         }
         None => job.append(&tr(if continuous { "범위 끝 — F6을 누르면 다음 절로 이어갑니다" } else { "마지막 슬라이드" }), 0.0, fmt(Weight::Regular, p.muted)),
     }
@@ -1780,12 +1780,8 @@ fn next_hint(d: &Deck, continuous: bool) -> egui::text::LayoutJob {
 
 /// 슬라이드 칩 글 (bible: '3:16' = 장절에서 책 이름 뺀 것, 찬양: 이름표)
 fn slide_chip_text(s: &Value) -> String {
-    // 방송이 더 잘게 끊긴 장: '38절 1/2 · 방송 2/3'
-    if let (Some(i), Some(n)) = (s["sub"][0].as_u64(), s["sub"][1].as_u64()) {
-        let mut base = s.clone();
-        base["sub"] = Value::Null;
-        return format!("{} · {}", slide_chip_text(&base), wp_core::i18n::tr_args("방송 {1}/{2}", &[&i, &n]));
-    }
+    // 예배당은 그대로 두고 방송 장만 넘어가는 걸음: '방송 2/3' (그 예배당 장의 첫 칸에 절 번호가 있다)
+    if let Some(l) = wp_core::reflow::sub_label(s).filter(|_| wp_core::reflow::repeat(s)) { return l; }
     if let Some(l) = s["label"].as_str().filter(|x| !x.is_empty()) { return l.to_string(); }
     // 나뉜 절은 '38절 1/2'
     if let Some(p) = s["parts"].as_array().filter(|a| a.len() == 1).and_then(|a| a.first()) {
