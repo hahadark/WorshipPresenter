@@ -80,9 +80,8 @@ impl App {
             row(ui, "", &mut |ui| {
                 ui.checkbox(&mut keep, tr("마지막 장 한 줄만 남지 않게"));
             });
-            row(ui, "", &mut |ui| {
-                ui.label(rich(tr("F5 · F6 은 예배당 장 기준. 방송이 더 잘게 끊기면 방송 장부터 넘깁니다."), 11.0, Weight::Regular, p.muted));
-            });
+            ui.label(rich(tr("예배당 기준 · 방송이 더 잘게 끊기면 방송 장부터 넘깁니다"), 11.0, Weight::Regular, p.muted))
+                .on_hover_text(tr("F6 은 방송 장을 하나씩 먼저 넘기고, 다 넘기면 다음 예배당 장으로 갑니다. F5 는 거꾸로입니다. 휴대폰 리모컨도 같습니다."));
         }
         let mut edit = false;
         row(ui, &tr("단어 바꾸기"), &mut |ui| {
