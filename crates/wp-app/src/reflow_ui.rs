@@ -151,7 +151,7 @@ impl App {
         }
         let mut save = false;
         let mut close = false;
-        crate::widgets_win::window(ctx, "wordrep", tr("단어 바꾸기"), [700.0, 460.0]).open(&mut open).keep_on_outside().show(ctx, |ui| {
+        crate::widgets_win::window(ctx, "wordrep", tr("단어 바꾸기"), [700.0, 460.0]).vscroll(false).open(&mut open).keep_on_outside().show(ctx, |ui| {
             ui.set_min_width(ui.available_width());
             let p = pal();
             let mut s = ST.lock();
@@ -198,9 +198,9 @@ impl App {
                     ui.end_row();
                     for (i, r) in s.rules.iter_mut().enumerate() {
                         ui.checkbox(&mut r.on, "");
-                        ui.add(egui::TextEdit::singleline(&mut r.from).desired_width(150.0).char_limit(100));
+                        ui.add_sized([150.0, 22.0], egui::TextEdit::singleline(&mut r.from).char_limit(100));
                         ui.label(rich("→", 12.0, Weight::Regular, p.muted));
-                        ui.add(egui::TextEdit::singleline(&mut r.to).desired_width(150.0).char_limit(100));
+                        ui.add_sized([150.0, 22.0], egui::TextEdit::singleline(&mut r.to).char_limit(100));
                         let names: Vec<String> = [(r.bible, "성경"), (r.song, "찬양"), (r.notice, "공지·자막")].iter().filter(|x| x.0).map(|x| tr(x.1)).collect();
                         let label = if names.is_empty() { tr("없음") } else { names.join("·") };
                         let b = ui.add(Btn::new(label).caret().size(Size::Sm));

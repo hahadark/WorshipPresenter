@@ -189,7 +189,7 @@ impl App {
             Some(r) => tr_args("{1} · 추출 글 비교", &[&r.plan.title]),
             None => tr("PPT 찬양 가져오기"),
         };
-        crate::widgets_win::window(ctx, "pptimport", title, [1020.0, 600.0]).open(&mut open).keep_on_outside().show(ctx, |ui| {
+        crate::widgets_win::window(ctx, "pptimport", title, [1020.0, 600.0]).vscroll(false).open(&mut open).keep_on_outside().show(ctx, |ui| {
             ui.set_min_width(ui.available_width());
             if s.view.is_some() {
                 self.ppt_compare(ui, &mut s);

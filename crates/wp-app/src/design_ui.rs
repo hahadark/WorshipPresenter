@@ -82,7 +82,7 @@ impl App {
         }
         let web = self.web_dir.clone();
         let data = self.data_dir.clone();
-        crate::widgets_win::window(ctx, "designs", tr("자막 디자인 고르기"), [1000.0, 580.0]).live(ctx).open(&mut open).show(ctx, |ui| {
+        crate::widgets_win::window(ctx, "designs", tr("자막 디자인 고르기"), [1000.0, 580.0]).live(ctx).vscroll(false).open(&mut open).show(ctx, |ui| {
             ui.set_min_width(ui.available_width());
             let pc = paint::Ctx { web_dir: &web, data_dir: &data };
             self.design_body(ui, &pc);
