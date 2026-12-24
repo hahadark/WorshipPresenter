@@ -433,8 +433,24 @@ fn 웹계정_브라우저_열기_실패시_주소_표시와_복사로_물러선�
     let srv = std::thread::spawn(move || {
         if let Ok((mut s, _)) = listener.accept() {
             let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-            let mut buf = [0u8; 4096];
-            let _ = s.read(&mut buf);
+            // 헤더와 POST 본문이 따로 도착할 수 있다. 덜 읽고 닫으면 Windows에서
+            // 연결이 초기화되어 승인 응답이 브라우저 열기까지 전달되지 않는다.
+            let mut req = std::io::BufReader::new(&s);
+            let mut length = None;
+            loop {
+                let mut line = String::new();
+                assert!(std::io::BufRead::read_line(&mut req, &mut line).unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some((key, val)) = line.split_once(':') {
+                    if key.eq_ignore_ascii_case("Content-Length") {
+                        length = Some(val.trim().parse::<usize>().unwrap());
+                    }
+                }
+            }
+            let mut body = vec![0; length.expect("POST Content-Length")];
+            req.read_exact(&mut body).unwrap();
             let body = json!({
                 "id": "req_amp",
                 "code": "482910",
@@ -467,7 +483,7 @@ fn 웹계정_브라우저_열기_실패시_주소_표시와_복사로_물러선�
         }
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
-    let _ = srv.join();
+    srv.join().unwrap();
 
     // 탐색기가 아닌 기본 브라우저 길로, & 가 그대로 담긴 주소가 전달되었는지 확인
     let plan = captured.lock().clone().expect("브라우저 열기가 호출되어야 함");
